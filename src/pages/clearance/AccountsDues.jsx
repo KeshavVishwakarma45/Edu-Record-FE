@@ -12,9 +12,22 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TablePagination,
+  CircularProgress,
 } from '@mui/material';
 
-export default function AccountsDues({ items = [], onUpdateDues, loading = false }) {
+export default function AccountsDues({
+  items = [],
+  onUpdateDues,
+  loading = false,
+  pendingCount = 0,
+  totalCount = 0,
+  page = 1,
+  pageSize = 10,
+  onSearchChange,
+  onPageChange,
+  onPageSizeChange,
+}) {
   const [dues, setDues] = useState({});
 
   const handleChange = (id, field, value) => {
@@ -30,23 +43,56 @@ export default function AccountsDues({ items = [], onUpdateDues, loading = false
   const handleUpdate = (item) => {
     const values = dues[item._id] || {};
 
+    const amountDue = values.amountDue ?? item.amountDue ?? 0;
+    const remark = values.remark ?? item.accountsRemark ?? item.remark ?? '';
+
+    if (
+      String(amountDue).trim() === '' ||
+      !Number.isFinite(Number(amountDue)) ||
+      Number(amountDue) < 0 ||
+      !/^\d+(\.\d{1,2})?$/.test(String(amountDue))
+    ) {
+      return;
+    }
+
     onUpdateDues?.(item, {
-      amountDue: values.amountDue ?? item.amountDue ?? 0,
-      remark: values.remark ?? item.remark ?? '',
+      amountDue: Number(amountDue),
+      remark,
     });
   };
 
   return (
     <Paper sx={{ p: 3, borderRadius: 2 }}>
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="h6" fontWeight={700}>
-          Accounts — Pending Dues
-        </Typography>
+      <Box
+        sx={{
+          mb: 3,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 2,
+        }}
+      >
+        <Box>
+          <Typography variant="h6" fontWeight={700}>
+            Accounts — Pending Dues
+          </Typography>
 
-        <Typography variant="body2" color="text.secondary">
-          Review and update outstanding student dues.
-        </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Review and update outstanding student dues.
+          </Typography>
+        </Box>
+
+        <Chip label={`Pending dues: ${pendingCount}`} color="warning" variant="outlined" />
       </Box>
+
+      <TextField
+        fullWidth
+        size="small"
+        placeholder="Search student or department..."
+        onChange={(event) => onSearchChange?.(event.target.value)}
+        sx={{ mb: 2, maxWidth: 400 }}
+      />
 
       <TableContainer>
         <Table>
@@ -74,58 +120,86 @@ export default function AccountsDues({ items = [], onUpdateDues, loading = false
           </TableHead>
 
           <TableBody>
-            {!loading && items.length === 0 && (
+            {loading ? (
+              <TableRow>
+                <TableCell colSpan={6} align="center" sx={{ py: 5 }}>
+                  <CircularProgress size={28} />
+                </TableCell>
+              </TableRow>
+            ) : items.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} align="center" sx={{ py: 5 }}>
                   <Typography color="text.secondary">No pending dues found.</Typography>
                 </TableCell>
               </TableRow>
+            ) : (
+              items.map((item) => (
+                <TableRow key={item._id}>
+                  <TableCell>
+                    {item.student?.name || item.studentName || '—'}
+                    {item.student?.scholarNo ? (
+                      <Typography component="div" variant="caption" color="text.secondary">
+                        {item.student.scholarNo}
+                      </Typography>
+                    ) : null}
+                  </TableCell>
+
+                  <TableCell>{item.departmentName || 'Accounts'}</TableCell>
+
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      label={item.accountsStatus || 'PENDING'}
+                      color={item.accountsStatus === 'VERIFIED' ? 'success' : 'warning'}
+                    />
+                  </TableCell>
+
+                  <TableCell>
+                    <TextField
+                      size="small"
+                      type="number"
+                      value={dues[item._id]?.amountDue ?? item.amountDue ?? 0}
+                      onChange={(event) => handleChange(item._id, 'amountDue', event.target.value)}
+                      inputProps={{ min: 0, step: '0.01' }}
+                      sx={{ width: 120 }}
+                    />
+                  </TableCell>
+
+                  <TableCell>
+                    <TextField
+                      size="small"
+                      value={dues[item._id]?.remark ?? item.accountsRemark ?? item.remark ?? ''}
+                      onChange={(event) => handleChange(item._id, 'remark', event.target.value)}
+                      placeholder="Enter remark"
+                    />
+                  </TableCell>
+
+                  <TableCell>
+                    <Button
+                      size="small"
+                      variant="contained"
+                      disabled={!onUpdateDues || loading}
+                      onClick={() => handleUpdate(item)}
+                    >
+                      Update
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))
             )}
-
-            {items.map((item) => (
-              <TableRow key={item._id}>
-                <TableCell>{item.studentName || item.studentId || '—'}</TableCell>
-
-                <TableCell>{item.departmentName || 'Accounts'}</TableCell>
-
-                <TableCell>
-                  <Chip size="small" label={item.status || 'PENDING'} color="warning" />
-                </TableCell>
-
-                <TableCell>
-                  <TextField
-                    size="small"
-                    type="number"
-                    value={dues[item._id]?.amountDue ?? item.amountDue ?? 0}
-                    onChange={(e) => handleChange(item._id, 'amountDue', e.target.value)}
-                    sx={{ width: 120 }}
-                  />
-                </TableCell>
-
-                <TableCell>
-                  <TextField
-                    size="small"
-                    value={dues[item._id]?.remark ?? item.remark ?? ''}
-                    onChange={(e) => handleChange(item._id, 'remark', e.target.value)}
-                    placeholder="Enter remark"
-                  />
-                </TableCell>
-
-                <TableCell>
-                  <Button
-                    size="small"
-                    variant="contained"
-                    disabled={!onUpdateDues}
-                    onClick={() => handleUpdate(item)}
-                  >
-                    Update
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
           </TableBody>
         </Table>
       </TableContainer>
+
+      <TablePagination
+        component="div"
+        count={totalCount}
+        page={Math.max(0, page - 1)}
+        rowsPerPage={pageSize}
+        onPageChange={(_, nextPage) => onPageChange?.(nextPage + 1)}
+        onRowsPerPageChange={(event) => onPageSizeChange?.(Number(event.target.value))}
+        rowsPerPageOptions={[5, 10, 25, 50]}
+      />
     </Paper>
   );
 }

@@ -20,5 +20,16 @@ export const clearanceApi = {
   getPendingDues: (params) =>
     api.get('/clearance/accounts/pending-dues', { params }).then(unwrapList),
 
+  getAccountsPendingCount: () => api.get('/clearance/accounts/pending-count').then(unwrap),
+
+  getAccountsHistory: (params = {}) => {
+    const query = Object.fromEntries(
+      Object.entries(params).filter(
+        ([, value]) => value !== '' && value !== null && value !== undefined,
+      ),
+    );
+    return api.get('/clearance/accounts/history', { params: query }).then(unwrapList);
+  },
+
   updateDues: (itemId, data) => api.patch(`/clearance/items/${itemId}/dues`, data).then(unwrap),
 };

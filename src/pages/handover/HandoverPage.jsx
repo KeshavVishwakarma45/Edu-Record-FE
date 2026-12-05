@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useAuth } from '@/hooks/useAuth';
 import { useNotify } from '@/hooks/useNotify';
@@ -36,6 +36,7 @@ import FormTextField from '@/components/form/FormTextField';
 import PageHeader from '@/components/PageHeader';
 import StatusChip from '@/components/StatusChip';
 import { DOCUMENT_STATUSES } from '@/constants/statuses';
+import { PERMISSIONS } from '@/constants/permissions';
 import { useList } from '@/hooks/useList';
 import { useRequest } from '@/hooks/useRequest';
 
@@ -47,7 +48,8 @@ const MOBILE_PATTERN = /^[6-9]\d{9}$/;
 const EMPTY_RECEIVER = { receiverName: '', mobile: '' };
 
 const HandoverPageContent = () => {
-  const { selectedInstitute, allInstitutes } = useAuth();
+  const { selectedInstitute, allInstitutes, can } = useAuth();
+  const canIssueHandover = can(PERMISSIONS.HANDOVER_ISSUE);
   const notify = useNotify();
   const latestStudentId = useRef(null);
   const [searchAnchorEl, setSearchAnchorEl] = useState(null);
@@ -104,6 +106,12 @@ const HandoverPageContent = () => {
     };
   }, [signedReceiptPreview]);
 
+  const listHandoverStudents = useCallback(
+    (params) =>
+      canIssueHandover ? studentsApi.list(params) : Promise.resolve({ rows: [], total: 0 }),
+    [canIssueHandover],
+  );
+
   const {
     rows: studentRows,
     total: studentTotal,
@@ -112,7 +120,7 @@ const HandoverPageContent = () => {
     params: studentParams,
     setParams: setStudentParams,
     reload: reloadStudents,
-  } = useList(studentsApi.list, {
+  } = useList(listHandoverStudents, {
     page: 1,
     limit: 10,
     search: '',
@@ -120,8 +128,8 @@ const HandoverPageContent = () => {
 
   const studentTotalPages = Math.ceil(studentTotal / studentParams.limit);
 
-  const documentsRequest = useRequest(handoverApi.listDocuments);
-  const createRequest = useRequest(handoverApi.create);
+  const documentsRequest = useRequest(handoverApi.listStudentDocuments);
+  const createRequest = useRequest(handoverApi.submit);
 
   const availableDocuments = documents.filter(
     (document) => document.status === DOCUMENT_STATUSES.IN_CUSTODY,
@@ -159,10 +167,10 @@ const HandoverPageContent = () => {
     latestStudentId.current = student._id;
 
     try {
-      const { rows } = await documentsRequest.run(student._id, selectedInstitute.id);
+      const response = await documentsRequest.run(student._id, selectedInstitute.id);
 
       if (latestStudentId.current === student._id) {
-        setDocuments(rows);
+        setDocuments(Array.isArray(response?.documents) ? response.documents : []);
       }
     } catch {
       // Error is displayed through documentsRequest.error.
@@ -258,7 +266,9 @@ const HandoverPageContent = () => {
 
     const isPdf = file.type === 'application/pdf';
 
-    if (!IMAGE_TYPES.includes(file.type) && !(allowPdf && isPdf)) {
+    const isWebp = file.type === 'image/webp';
+
+    if (!IMAGE_TYPES.includes(file.type) && !(allowPdf && (isPdf || isWebp))) {
       notify.error(
         allowPdf
           ? 'Only JPG, PNG, WEBP or PDF files are allowed'
@@ -290,8 +300,12 @@ const HandoverPageContent = () => {
         throw new Error('Please upload the receiver photo and signed receipt.');
       }
 
+      if (!canIssueHandover) {
+        throw new Error('You have view-only access to hand-over records.');
+      }
+
       if (!uploadedPhotoId.current) {
-        const photoResponse = await handoverApi.uploadPhoto(
+        const photoResponse = await handoverApi.uploadReceiverPhoto(
           selectedStudent._id,
           photo,
           selectedInstitute.id,
@@ -351,18 +365,18 @@ const HandoverPageContent = () => {
 
         <Paper sx={{ mt: 3 }}>
           <Tabs
-            value={activeTab}
+            value={canIssueHandover ? activeTab : 0}
             onChange={(_event, newValue) => setActiveTab(newValue)}
             variant="scrollable"
             scrollButtons="auto"
             aria-label="Handover sections"
           >
-            <Tab label="Hand-over Form" />
+            {canIssueHandover && <Tab label="Hand-over Form" />}
             <Tab label="Handover History" />
           </Tabs>
 
           <Box sx={{ p: 3 }}>
-            {activeTab === 0 && (
+            {activeTab === 0 && canIssueHandover && (
               <Stack spacing={3}>
                 {/* Student Search */}
                 <Paper sx={{ p: 2.5 }}>
@@ -963,7 +977,7 @@ const HandoverPageContent = () => {
               </Stack>
             )}
 
-            {activeTab === 1 && <HandoverHistory />}
+            {(activeTab === 1 || !canIssueHandover) && <HandoverHistory />}
           </Box>
         </Paper>
 

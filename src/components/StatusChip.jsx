@@ -1,5 +1,6 @@
 import { Chip } from '@mui/material';
-import { DOCUMENT_STATUS_COLORS, STUDENT_STATUS_COLORS } from '@/constants/statuses';
+import { DOCUMENT_STATUS_COLORS } from '@/constants/statuses';
+import { STUDENT_STATUS_COLORS } from '@/constants/studentStatusColors';
 
 export default function StatusChip({ status, color: colorOverride, variant }) {
   const color =

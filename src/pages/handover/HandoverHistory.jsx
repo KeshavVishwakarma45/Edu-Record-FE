@@ -9,7 +9,7 @@ function getHandoverHistory(params) {
     return Promise.resolve({ rows: [], total: 0 });
   }
 
-  return handoverApi.getHistory(params);
+  return handoverApi.listHistory(params);
 }
 
 function formatHandoverDate(row) {

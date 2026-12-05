@@ -9,6 +9,9 @@ import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import ApprovalOutlinedIcon from '@mui/icons-material/ApprovalOutlined';
+import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 
 import { PERMISSIONS } from '@/constants/permissions';
 import BallotOutlinedIcon from '@mui/icons-material/BallotOutlined';
@@ -25,6 +28,10 @@ import ClearancePage from '@/pages/clearance/ClearancePage';
 import TCsPage from '@/pages/tc/TCsPage';
 import ReportsPage from '@/pages/reports/ReportsPage';
 import ResultsPage from '@/pages/results/ResultsPage';
+import RoleSetupTab from '@/pages/admin/organisation/RolesSetupTab';
+import SetupPage from '@/pages/setup/SetupPage';
+import ApprovalsPage from '@/pages/tc/ApprovalsPage';
+import NewTCApplicationPage from '@/pages/tc/NewTCApplicationPage';
 
 // Every page of the app is listed here, once.
 // The sidebar menu is built from this same list.
@@ -79,7 +86,7 @@ export const appRoutes = [
   {
     path: '/handover',
     element: <HandoverPage />,
-    permission: PERMISSIONS.HANDOVER_ISSUE,
+    permission: PERMISSIONS.HANDOVER_VIEW,
     menu: {
       label: 'Hand-over',
       icon: HandshakeOutlinedIcon,
@@ -103,6 +110,27 @@ export const appRoutes = [
       icon: DescriptionOutlinedIcon,
     },
   },
+
+  {
+    path: '/tc/approvals',
+    element: <ApprovalsPage />,
+    menu: {
+      label: 'Approvals',
+      icon: ApprovalOutlinedIcon,
+      admin: false,
+    },
+  },
+
+  {
+    path: '/tc/applications/new',
+    element: <NewTCApplicationPage />,
+    menu: {
+      label: 'Applications',
+      icon: DescriptionOutlinedIcon,
+      admin: false,
+    },
+  },
+
   {
     path: '/reports',
     element: <ReportsPage />,
@@ -120,6 +148,16 @@ export const appRoutes = [
     menu: {
       label: 'Results',
       icon: BallotOutlinedIcon,
+    },
+  },
+
+  {
+    path: '/setup',
+    element: <SetupPage />,
+    menu: {
+      label: 'Setup',
+      icon: SettingsOutlinedIcon,
+      admin: true,
     },
   },
 
@@ -151,6 +189,17 @@ export const appRoutes = [
     menu: {
       label: 'Organisation',
       icon: AccountTreeOutlinedIcon,
+      admin: true,
+    },
+  },
+
+  {
+    path: '/admin/role-setup',
+    element: <RoleSetupTab />,
+    superAdminOnly: true,
+    menu: {
+      label: 'Units',
+      icon: HubOutlinedIcon,
       admin: true,
     },
   },

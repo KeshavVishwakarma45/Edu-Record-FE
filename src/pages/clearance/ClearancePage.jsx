@@ -18,6 +18,7 @@ import {
 
 import Autocomplete from '@mui/material/Autocomplete';
 import DepartmentQueue from './DepartmentQueue';
+import AccountsDues from './AccountsDues';
 import { clearanceApi } from '../../api/clearance';
 import { useAuth } from '@/hooks/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
@@ -123,6 +124,14 @@ function ClearancePageContent() {
 
   const [applications, setApplications] = useState([]);
   const [queueItems, setQueueItems] = useState([]);
+  const [queueTotal, setQueueTotal] = useState(0);
+  const [accountsItems, setAccountsItems] = useState([]);
+  const [accountsLoading, setAccountsLoading] = useState(false);
+  const [accountsPendingCount, setAccountsPendingCount] = useState(0);
+  const [accountsTotal, setAccountsTotal] = useState(0);
+  const [accountsParams, setAccountsParams] = useState({ page: 1, limit: 10, search: '' });
+  const [departmentPendingCount, setDepartmentPendingCount] = useState(0);
+  const [queueParams, setQueueParams] = useState({ page: 1, limit: 10, search: '', status: '' });
   const [message, setMessage] = useState(null);
 
   const { can, isSuperAdmin } = useAuth();
@@ -130,12 +139,27 @@ function ClearancePageContent() {
   const canApplyTC = can(PERMISSIONS.TC_APPLY);
   const canViewClearance = can(PERMISSIONS.CLEARANCE_VIEW);
   const canActClearance = can(PERMISSIONS.CLEARANCE_ACT);
+  const canAccountsView = can(PERMISSIONS.CLEARANCE_ACCOUNTS_VIEW);
+  const canAccountsAct = can(PERMISSIONS.CLEARANCE_ACCOUNTS_ACT);
+  const canViewApplications =
+    canViewClearance && (canApplyTC || can(PERMISSIONS.TC_READ) || isSuperAdmin);
+  const canViewDepartmentQueue =
+    isSuperAdmin || (canViewClearance && canActClearance && !canAccountsView);
 
-  // Keep the selected tab valid without synchronously updating state in an effect.
-  const visibleActiveTab = !canViewClearance && activeTab === 1 ? 0 : activeTab;
+  // Keep the selected tab valid when a role cannot access the active section.
+  const visibleActiveTab =
+    (activeTab === 0 && !canViewApplications && !canApplyTC) ||
+    (activeTab === 1 && !canViewDepartmentQueue) ||
+    (activeTab === 2 && !canAccountsView)
+      ? canAccountsView
+        ? 2
+        : canViewDepartmentQueue
+          ? 1
+          : 0
+      : activeTab;
 
   const fetchApplications = useCallback(async () => {
-    if (!canViewClearance) return;
+    if (!canViewApplications) return;
 
     try {
       setApplicationsLoading(true);
@@ -151,9 +175,9 @@ function ClearancePageContent() {
     } finally {
       setApplicationsLoading(false);
     }
-  }, [canViewClearance]);
+  }, [canViewApplications]);
   const fetchDepartmentQueue = useCallback(async () => {
-    if (!canViewClearance) return;
+    if (!canViewDepartmentQueue) return;
 
     try {
       setQueueLoading(true);
@@ -180,12 +204,18 @@ function ClearancePageContent() {
         );
 
         setQueueItems(departmentRows);
+        setQueueTotal(departmentRows.length);
         return;
       }
 
-      const response = await clearanceApi.getQueue();
+      const [response, countResponse] = await Promise.all([
+        clearanceApi.getQueue(queueParams),
+        clearanceApi.getPendingCount(),
+      ]);
 
       setQueueItems(Array.isArray(response?.rows) ? response.rows : []);
+      setQueueTotal(response?.total || 0);
+      setDepartmentPendingCount(countResponse?.pendingCount || 0);
     } catch (error) {
       setMessage({
         type: 'error',
@@ -194,24 +224,53 @@ function ClearancePageContent() {
     } finally {
       setQueueLoading(false);
     }
-  }, [canViewClearance, isSuperAdmin]);
+  }, [canViewDepartmentQueue, isSuperAdmin, queueParams]);
+  const fetchAccountsDues = useCallback(async () => {
+    if (!canAccountsView) return;
+
+    try {
+      setAccountsLoading(true);
+      const [response, countResponse] = await Promise.all([
+        clearanceApi.getPendingDues({ ...accountsParams, includeZero: true }),
+        clearanceApi.getAccountsPendingCount(),
+      ]);
+      setAccountsItems(Array.isArray(response?.rows) ? response.rows : []);
+      setAccountsTotal(response?.total || 0);
+      setAccountsPendingCount(countResponse?.pendingCount || 0);
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'Unable to load Accounts dues.' });
+    } finally {
+      setAccountsLoading(false);
+    }
+  }, [canAccountsView, accountsParams]);
+
   useEffect(() => {
     let isActive = true;
 
     Promise.resolve().then(() => {
       if (!isActive) return;
 
-      if (visibleActiveTab === 0 && canViewClearance) {
+      if (visibleActiveTab === 0 && canViewApplications) {
         fetchApplications();
-      } else if (visibleActiveTab === 1 && canViewClearance) {
+      } else if (visibleActiveTab === 1 && canViewDepartmentQueue) {
         fetchDepartmentQueue();
+      } else if (visibleActiveTab === 2 && canAccountsView) {
+        fetchAccountsDues();
       }
     });
 
     return () => {
       isActive = false;
     };
-  }, [visibleActiveTab, canViewClearance, fetchApplications, fetchDepartmentQueue]);
+  }, [
+    visibleActiveTab,
+    canViewApplications,
+    canViewDepartmentQueue,
+    canAccountsView,
+    fetchApplications,
+    fetchDepartmentQueue,
+    fetchAccountsDues,
+  ]);
 
   const handleDepartmentStatusChange = async (item, status, remark = '') => {
     const normalizedRemark = remark.trim();
@@ -241,6 +300,75 @@ function ClearancePageContent() {
       setMessage({
         type: 'error',
         text: error?.message || 'Unable to update clearance status.',
+      });
+    }
+  };
+
+  const handleDepartmentAmountDueChange = async (item, amountDue) => {
+    try {
+      await clearanceApi.updateItem(item._id, { amountDue });
+      setMessage({ type: 'success', text: 'Department amount due updated successfully.' });
+      await fetchDepartmentQueue();
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'Unable to update amount due.' });
+      throw error;
+    }
+  };
+
+  const handleAccountsDuesUpdate = async (item, values) => {
+    const rawAmount = values?.amountDue;
+    const amountDue = Number(rawAmount);
+
+    // Validate amount before sending the API request.
+    if (
+      rawAmount === '' ||
+      rawAmount === null ||
+      rawAmount === undefined ||
+      !Number.isFinite(amountDue) ||
+      amountDue < 0 ||
+      !/^\d+(\.\d{1,2})?$/.test(String(rawAmount).trim())
+    ) {
+      setMessage({
+        type: 'error',
+        text: 'Enter a valid amount with up to 2 decimal places.',
+      });
+      return;
+    }
+
+    try {
+      await clearanceApi.updateDues(item._id, {
+        amountDue,
+        remark: String(values?.remark ?? '').trim(),
+      });
+
+      setMessage({
+        type: 'success',
+        text: 'Student dues updated successfully.',
+      });
+
+      // Clear the edited values for this row after a successful update.
+      setAccountsItems((prev) =>
+        prev.map((row) =>
+          row._id === item._id
+            ? {
+                ...row,
+                amountDue,
+                accountsRemark: String(values?.remark ?? '').trim(),
+                accountsStatus: 'VERIFIED',
+              }
+            : row,
+        ),
+      );
+
+      // Refresh the list and pending count from the backend.
+      await fetchAccountsDues();
+    } catch (error) {
+      setMessage({
+        type: 'error',
+        text:
+          error?.response?.data?.error?.message ||
+          error?.message ||
+          'Unable to update student dues. Please try again.',
       });
     }
   };
@@ -369,8 +497,9 @@ function ClearancePageContent() {
           variant="scrollable"
           scrollButtons="auto"
         >
-          <Tab label="TC Application" disabled={!canApplyTC && !canViewClearance} />
-          <Tab label="Department Queue" disabled={!canViewClearance} />
+          <Tab label="TC Applications" disabled={!canViewApplications && !canApplyTC} />
+          <Tab label="Department Queue" disabled={!canViewDepartmentQueue} />
+          <Tab label="Accounts Dues" disabled={!canAccountsView} />
         </Tabs>
       </Paper>
 
@@ -577,7 +706,7 @@ function ClearancePageContent() {
         </Box>
       )}
 
-      {visibleActiveTab === 0 && canViewClearance && (
+      {visibleActiveTab === 0 && canViewApplications && (
         <Paper
           sx={{
             ...sectionStyle,
@@ -725,16 +854,54 @@ function ClearancePageContent() {
         </Paper>
       )}
 
-      {visibleActiveTab === 1 && (
+      {visibleActiveTab === 1 && canViewDepartmentQueue && (
         <DepartmentQueue
           items={queueItems}
           loading={queueLoading}
-          pendingCount={queueItems.filter((item) => item.status === 'PENDING').length}
-          onStatusChange={
-            !isSuperAdmin && canViewClearance && canActClearance
-              ? handleDepartmentStatusChange
-              : undefined
+          pendingCount={
+            isSuperAdmin
+              ? queueItems.filter((item) => item.status === 'PENDING').length
+              : departmentPendingCount
           }
+          serverPagination={!isSuperAdmin}
+          currentPage={queueParams.page}
+          pageSize={queueParams.limit}
+          totalCount={queueTotal}
+          onPageChange={(page) => setQueueParams((previous) => ({ ...previous, page }))}
+          onPageSizeChange={(limit) =>
+            setQueueParams((previous) => ({ ...previous, limit, page: 1 }))
+          }
+          onSearchChange={(search) =>
+            setQueueParams((previous) => ({ ...previous, search, page: 1 }))
+          }
+          onStatusFilterChange={(status) =>
+            setQueueParams((previous) => ({ ...previous, status, page: 1 }))
+          }
+          onStatusChange={
+            !isSuperAdmin && canActClearance ? handleDepartmentStatusChange : undefined
+          }
+          onAmountDueChange={
+            !isSuperAdmin && canActClearance ? handleDepartmentAmountDueChange : undefined
+          }
+        />
+      )}
+
+      {visibleActiveTab === 2 && canAccountsView && (
+        <AccountsDues
+          items={accountsItems}
+          loading={accountsLoading}
+          pendingCount={accountsPendingCount}
+          totalCount={accountsTotal}
+          page={accountsParams.page}
+          pageSize={accountsParams.limit}
+          onSearchChange={(search) =>
+            setAccountsParams((previous) => ({ ...previous, search, page: 1 }))
+          }
+          onPageChange={(page) => setAccountsParams((previous) => ({ ...previous, page }))}
+          onPageSizeChange={(limit) =>
+            setAccountsParams((previous) => ({ ...previous, limit, page: 1 }))
+          }
+          onUpdateDues={canAccountsAct ? handleAccountsDuesUpdate : undefined}
         />
       )}
     </Box>
