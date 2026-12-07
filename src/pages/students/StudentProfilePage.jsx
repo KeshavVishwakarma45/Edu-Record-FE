@@ -67,12 +67,12 @@ const StudentProfilePage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const { selectedInstitute, can } = useAuth();
+  const { selectedInstitute, can, isSuperAdmin } = useAuth();
   const notify = useNotify();
 
   const canReadStudent = can(PERMISSIONS.STUDENT_READ);
   const canWriteStudent = can(PERMISSIONS.STUDENT_WRITE);
-  const canIssueHandover = can(PERMISSIONS.HANDOVER_ISSUE);
+  const canIssueHandover = can(PERMISSIONS.HANDOVER_ISSUE) && !isSuperAdmin;
 
   const [activeTab, setActiveTab] = useState(0);
   const [student, setStudent] = useState(null);
