@@ -48,8 +48,8 @@ const MOBILE_PATTERN = /^[6-9]\d{9}$/;
 const EMPTY_RECEIVER = { receiverName: '', mobile: '' };
 
 const HandoverPageContent = () => {
-  const { selectedInstitute, allInstitutes, can } = useAuth();
-  const canIssueHandover = can(PERMISSIONS.HANDOVER_ISSUE);
+  const { selectedInstitute, allInstitutes, can, isSuperAdmin } = useAuth();
+  const canIssueHandover = can(PERMISSIONS.HANDOVER_ISSUE) && !isSuperAdmin;
   const notify = useNotify();
   const latestStudentId = useRef(null);
   const [searchAnchorEl, setSearchAnchorEl] = useState(null);
