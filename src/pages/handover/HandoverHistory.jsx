@@ -63,6 +63,11 @@ const columns = [
     ),
   },
   {
+    field: 'receiverMobile',
+    header: 'Receiver Mobile',
+    render: (row) => row.receiverMobile || '-',
+  },
+  {
     field: 'issuingStaffName',
     header: 'Issued By',
   },
