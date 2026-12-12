@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -11,6 +12,7 @@ import {
   DialogTitle,
   MenuItem,
   Paper,
+  Stack,
   Table,
   TableBody,
   TableCell,
@@ -22,373 +24,420 @@ import {
   Typography,
 } from '@mui/material';
 
+const statusOptions = [
+  { value: '', label: 'All Statuses' },
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'CLEAR', label: 'Clear' },
+  { value: 'NOT_CLEAR', label: 'Not Clear' },
+];
+
+const getStatusColor = (status) => {
+  if (status === 'CLEAR') return 'success';
+  if (status === 'NOT_CLEAR') return 'error';
+  return 'warning';
+};
+
 export default function DepartmentQueue({
   items = [],
   onStatusChange,
   onAmountDueChange,
-  pendingCount = 0,
   loading = false,
-
-  // Server-side pagination props
-  serverPagination = false,
+  pendingCount = 0,
+  serverPagination = true,
   currentPage = 1,
   pageSize = 10,
   totalCount = 0,
+  search = '',
+  statusFilter = '',
   onPageChange,
   onPageSizeChange,
   onSearchChange,
   onStatusFilterChange,
 }) {
-  // Remark dialog state
   const [selectedItem, setSelectedItem] = useState(null);
   const [remark, setRemark] = useState('');
+  const [statusError, setStatusError] = useState('');
 
-  // Search and filter state
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [savingStatusId, setSavingStatusId] = useState(null);
+  const [amountValues, setAmountValues] = useState({});
+  const [amountErrors, setAmountErrors] = useState({});
+  const [savingAmountId, setSavingAmountId] = useState(null);
 
-  // Local pagination state
-  const [localPage, setLocalPage] = useState(0);
-  const [localLimit, setLocalLimit] = useState(10);
+  const filteredItems = useMemo(() => {
+    if (serverPagination) return items;
 
-  const page = serverPagination ? currentPage - 1 : localPage;
-  const limit = serverPagination ? pageSize : localLimit;
+    const normalizedSearch = search.trim().toLowerCase();
 
-  // Amount Due dialog state
-  const [amountItem, setAmountItem] = useState(null);
-  const [amountDue, setAmountDue] = useState('');
-  const [amountError, setAmountError] = useState('');
-  const [savingAmount, setSavingAmount] = useState(false);
+    return items.filter((item) => {
+      const matchesSearch =
+        !normalizedSearch ||
+        [item.student?.name, item.studentName, item.departmentName, item.remark]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(normalizedSearch));
 
-  // Open NOT_CLEAR dialog
+      const matchesStatus = !statusFilter || item.status === statusFilter;
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [items, search, statusFilter, serverPagination]);
+
+  const visibleItems = useMemo(() => {
+    if (serverPagination) return filteredItems;
+
+    const start = (currentPage - 1) * pageSize;
+
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, currentPage, pageSize, serverPagination]);
+
+  const displayedTotal = serverPagination ? totalCount : filteredItems.length;
+
   const handleOpenRemarkDialog = (item) => {
     setSelectedItem(item);
     setRemark('');
+    setStatusError('');
   };
 
-  // Close NOT_CLEAR dialog
   const handleCloseRemarkDialog = () => {
+    if (savingStatusId) return;
+
     setSelectedItem(null);
     setRemark('');
+    setStatusError('');
   };
 
-  // Submit NOT_CLEAR
-  const handleSubmitNotClear = () => {
-    if (!selectedItem || !remark.trim()) return;
+  const handleSubmitNotClear = async () => {
+    if (!selectedItem || !onStatusChange) return;
 
-    onStatusChange?.(selectedItem, 'NOT_CLEAR', remark.trim());
-    handleCloseRemarkDialog();
-  };
-
-  // Open Amount Due dialog
-  const handleOpenAmountDialog = (item) => {
-    setAmountItem(item);
-    setAmountDue(String(item.amountDue ?? 0));
-    setAmountError('');
-  };
-
-  // Close Amount Due dialog
-  const handleCloseAmountDialog = () => {
-    if (savingAmount) return;
-
-    setAmountItem(null);
-    setAmountDue('');
-    setAmountError('');
-  };
-
-  // Validate and submit Amount Due
-  const handleSubmitAmount = async () => {
-    if (!amountItem) return;
-
-    const normalizedAmount = amountDue.trim();
-
-    if (!/^\d+(\.\d{1,2})?$/.test(normalizedAmount)) {
-      setAmountError('Enter a valid amount with maximum 2 decimal places.');
+    if (!remark.trim()) {
+      setStatusError('Remark is required.');
       return;
     }
-
-    const parsedAmount = Number(normalizedAmount);
-
-    if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
-      setAmountError('Amount cannot be negative.');
-      return;
-    }
-
-    if (!onAmountDueChange) return;
 
     try {
-      setSavingAmount(true);
-      setAmountError('');
+      setSavingStatusId(selectedItem._id);
+      setStatusError('');
 
-      await onAmountDueChange(amountItem, parsedAmount);
+      await onStatusChange(selectedItem, 'NOT_CLEAR', remark.trim());
 
-      setAmountItem(null);
-      setAmountDue('');
+      setSelectedItem(null);
+      setRemark('');
     } catch (error) {
-      setAmountError(error?.message || 'Unable to update amount due.');
+      setStatusError(error?.message || 'Unable to update clearance status.');
     } finally {
-      setSavingAmount(false);
+      setSavingStatusId(null);
     }
   };
 
-  // Search and status filtering
-  const filteredItems = items.filter((item) => {
-    const searchText = search.trim().toLowerCase();
+  const handleMarkClear = async (item) => {
+    if (!onStatusChange) return;
 
-    const studentName = (item.student?.name || item.studentName || '').toLowerCase();
+    try {
+      setSavingStatusId(item._id);
 
-    const scholarNo = (item.student?.scholarNo || item.scholarNo || '').toLowerCase();
-
-    const matchesSearch =
-      !searchText || studentName.includes(searchText) || scholarNo.includes(searchText);
-
-    const matchesStatus = statusFilter === 'ALL' || (item.status || 'PENDING') === statusFilter;
-
-    return matchesSearch && matchesStatus;
-  });
-
-  // Get records for the current page
-  const paginatedItems = serverPagination
-    ? filteredItems
-    : filteredItems.slice(page * limit, page * limit + limit);
-
-  const hasActions = Boolean(onStatusChange || onAmountDueChange);
-
-  // Handle search
-  const handleSearchChange = (event) => {
-    const value = event.target.value;
-
-    setSearch(value);
-
-    if (serverPagination) {
-      onSearchChange?.(value);
-    } else {
-      setLocalPage(0);
+      await onStatusChange(item, 'CLEAR', '');
+    } catch (error) {
+      // Parent displays the API error message.
+      console.error('Unable to mark clearance as clear:', error);
+    } finally {
+      setSavingStatusId(null);
     }
   };
 
-  // Handle status filter
-  const handleFilterChange = (event) => {
-    const value = event.target.value;
-
-    setStatusFilter(value);
-
-    if (serverPagination) {
-      onStatusFilterChange?.(value === 'ALL' ? '' : value);
-    } else {
-      setLocalPage(0);
-    }
+  const handleAmountChange = (itemId, value) => {
+    setAmountValues((previous) => ({ ...previous, [itemId]: value }));
+    setAmountErrors((previous) => ({ ...previous, [itemId]: '' }));
   };
 
-  // Handle page change
-  const handlePageChange = (_, newPage) => {
-    if (serverPagination) {
-      onPageChange?.(newPage + 1);
-    } else {
-      setLocalPage(newPage);
+  const handleUpdateAmount = async (item) => {
+    if (!onAmountDueChange) return;
+
+    const rawAmount = amountValues[item._id] ?? String(item.amountDue ?? 0);
+    const amountDue = Number(rawAmount);
+
+    if (
+      String(rawAmount).trim() === '' ||
+      !Number.isFinite(amountDue) ||
+      amountDue < 0 ||
+      !/^\d+(\.\d{1,2})?$/.test(String(rawAmount).trim())
+    ) {
+      setAmountErrors((previous) => ({
+        ...previous,
+        [item._id]: 'Enter a valid amount with up to 2 decimal places.',
+      }));
+      return;
+    }
+
+    try {
+      setSavingAmountId(item._id);
+      setAmountErrors((previous) => ({ ...previous, [item._id]: '' }));
+      await onAmountDueChange(item, amountDue);
+    } catch (error) {
+      // Parent displays the API error message.
+      console.error('Unable to update department amount due:', error);
+    } finally {
+      setSavingAmountId(null);
     }
   };
-
-  // Handle page size change
-  const handlePageSizeChange = (event) => {
-    const newLimit = Number(event.target.value);
-
-    if (serverPagination) {
-      onPageSizeChange?.(newLimit);
-      onPageChange?.(1);
-    } else {
-      setLocalLimit(newLimit);
-      setLocalPage(0);
-    }
-  };
-
-  if (loading) {
-    return (
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'center',
-          py: 5,
-        }}
-      >
-        <CircularProgress />
-      </Box>
-    );
-  }
 
   return (
-    <Paper
-      sx={{
-        p: 2,
-        borderRadius: 2,
-        boxShadow: 'none',
-      }}
-    >
-      {/* Heading and pending count */}
-      <Box
+    <>
+      <Paper
         sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 1,
-          mb: 2,
+          p: { xs: 2, md: 3 },
+          borderRadius: 2,
+          boxShadow: 'none',
+          border: '1px solid',
+          borderColor: 'divider',
         }}
       >
-        <Typography fontWeight={700}>Department Clearance Queue</Typography>
-
-        <Chip label={`Pending: ${pendingCount}`} color="warning" size="small" />
-      </Box>
-
-      {/* Search and Status Filter */}
-      <Box
-        sx={{
-          display: 'flex',
-          gap: 2,
-          flexWrap: 'wrap',
-          mb: 2,
-        }}
-      >
-        <TextField
-          size="small"
-          label="Search Student"
-          placeholder="Name or Scholar No."
-          value={search}
-          onChange={handleSearchChange}
-          sx={{
-            flex: 1,
-            minWidth: 200,
-          }}
-        />
-
-        <TextField
-          select
-          size="small"
-          label="Filter Status"
-          value={statusFilter}
-          onChange={handleFilterChange}
-          sx={{ minWidth: 160 }}
+        {/* Header */}
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          justifyContent="space-between"
+          alignItems={{ xs: 'flex-start', sm: 'center' }}
+          spacing={1.5}
+          sx={{ mb: 3 }}
         >
-          <MenuItem value="ALL">All Status</MenuItem>
-          <MenuItem value="PENDING">Pending</MenuItem>
-          <MenuItem value="CLEAR">Clear</MenuItem>
-          <MenuItem value="NOT_CLEAR">Not Clear</MenuItem>
-        </TextField>
-      </Box>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography variant="h6" fontWeight={700}>
+              Department Clearance Queue
+            </Typography>
 
-      {/* Student Queue Table */}
-      {filteredItems.length === 0 ? (
-        <Typography color="text.secondary" textAlign="center" py={4}>
-          No students found for the selected search or filter.
-        </Typography>
-      ) : (
-        <TableContainer sx={{ overflowX: 'auto' }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Student</TableCell>
-                <TableCell>Scholar No.</TableCell>
-                <TableCell>Department</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Remark</TableCell>
-                <TableCell>Amount Due</TableCell>
+            <Typography variant="body2" color="text.secondary">
+              Review requests assigned to your department.
+            </Typography>
+          </Box>
 
-                {hasActions && <TableCell align="right">Action</TableCell>}
-              </TableRow>
-            </TableHead>
+          <Chip
+            color="warning"
+            variant="outlined"
+            label={`Pending: ${pendingCount}`}
+            sx={{ fontWeight: 700, ml: 'auto', flexShrink: 0 }}
+          />
+        </Stack>
 
-            <TableBody>
-              {paginatedItems.map((item) => (
-                <TableRow key={item._id}>
-                  <TableCell>{item.student?.name || item.studentName || 'Student'}</TableCell>
+        {/* Search and filter */}
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2.5 }}>
+          <TextField
+            fullWidth
+            size="small"
+            label="Search"
+            placeholder="Student name, department or remark"
+            value={search}
+            onChange={(event) => onSearchChange?.(event.target.value)}
+          />
 
-                  <TableCell>{item.student?.scholarNo || item.scholarNo || '—'}</TableCell>
+          <TextField
+            select
+            size="small"
+            label="Status"
+            value={statusFilter}
+            onChange={(event) => onStatusFilterChange?.(event.target.value)}
+            sx={{ minWidth: { xs: '100%', sm: 180 } }}
+          >
+            {statusOptions.map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Stack>
 
-                  <TableCell>{item.departmentName || '—'}</TableCell>
+        {/* Table */}
+        {loading ? (
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'center',
+              py: 6,
+            }}
+          >
+            <CircularProgress />
+          </Box>
+        ) : visibleItems.length === 0 ? (
+          <Typography color="text.secondary" textAlign="center" sx={{ py: 5 }}>
+            No clearance requests found.
+          </Typography>
+        ) : (
+          <>
+            <TableContainer sx={{ width: '100%', overflowX: 'auto' }}>
+              <Table
+                size="small"
+                sx={{
+                  minWidth: 850,
+                  '& .MuiTableCell-root': {
+                    px: 1.5,
+                    py: 1.5,
+                    verticalAlign: 'middle',
+                  },
+                  '& .MuiTableHead-root .MuiTableCell-root': {
+                    fontWeight: 700,
+                    whiteSpace: 'nowrap',
+                    borderBottom: '1px solid',
+                    borderColor: 'divider',
+                  },
+                }}
+              >
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Student</TableCell>
+                    <TableCell>Department</TableCell>
+                    <TableCell>Status</TableCell>
+                    <TableCell>Remark</TableCell>
+                    <TableCell align="center">Amount Due</TableCell>
+                    <TableCell align="center">Actions</TableCell>
+                  </TableRow>
+                </TableHead>
 
-                  <TableCell>
-                    <Chip
-                      size="small"
-                      label={item.status || 'PENDING'}
-                      color={
-                        item.status === 'CLEAR'
-                          ? 'success'
-                          : item.status === 'NOT_CLEAR'
-                            ? 'error'
-                            : 'default'
-                      }
-                    />
-                  </TableCell>
+                <TableBody>
+                  {visibleItems.map((item) => {
+                    const status = item.status || 'PENDING';
+                    const isSaving = savingStatusId === item._id;
 
-                  <TableCell>{item.remark || '—'}</TableCell>
+                    return (
+                      <TableRow key={item._id} hover>
+                        <TableCell>
+                          <Typography fontWeight={600}>
+                            {item.student?.name || item.studentName || 'Student'}
+                          </Typography>
 
-                  <TableCell>₹{Number(item.amountDue || 0).toFixed(2)}</TableCell>
+                          {item.student?.scholarNo && (
+                            <Typography variant="caption" color="text.secondary">
+                              Scholar No.: {item.student.scholarNo}
+                            </Typography>
+                          )}
+                        </TableCell>
 
-                  {hasActions && (
-                    <TableCell align="right">
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          justifyContent: 'flex-end',
-                          gap: 1,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        {onAmountDueChange && (
-                          <Button
+                        <TableCell>{item.departmentName || '—'}</TableCell>
+
+                        <TableCell>
+                          <Chip
                             size="small"
-                            variant="outlined"
-                            onClick={() => handleOpenAmountDialog(item)}
-                          >
-                            Update Amount
-                          </Button>
-                        )}
+                            color={getStatusColor(status)}
+                            label={status.replaceAll('_', ' ')}
+                            sx={{ fontWeight: 600 }}
+                          />
+                        </TableCell>
 
-                        {onStatusChange && (
-                          <>
-                            <Button
-                              size="small"
-                              variant="contained"
-                              color="success"
-                              disabled={item.status === 'CLEAR'}
-                              onClick={() => onStatusChange(item, 'CLEAR', '')}
+                        <TableCell
+                          sx={{
+                            minWidth: 150,
+                            maxWidth: 240,
+                            overflowWrap: 'anywhere',
+                          }}
+                        >
+                          {item.remark || '—'}
+                        </TableCell>
+
+                        <TableCell align="right" sx={{ minWidth: 245 }}>
+                          {onAmountDueChange ? (
+                            <Stack
+                              direction="row"
+                              spacing={1}
+                              alignItems="center"
+                              justifyContent="center"
+                              sx={{ width: '100%' }}
                             >
-                              Clear
-                            </Button>
-
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              color="error"
-                              disabled={item.status === 'NOT_CLEAR'}
-                              onClick={() => handleOpenRemarkDialog(item)}
+                              <TextField
+                                size="small"
+                                type="number"
+                                value={amountValues[item._id] ?? String(item.amountDue ?? 0)}
+                                onChange={(event) =>
+                                  handleAmountChange(item._id, event.target.value)
+                                }
+                                disabled={savingAmountId === item._id}
+                                error={Boolean(amountErrors[item._id])}
+                                helperText={amountErrors[item._id] || undefined}
+                                inputProps={{ min: 0, step: '0.01' }}
+                                sx={{ width: 120, flexShrink: 0 }}
+                              />
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                sx={{
+                                  width: 120,
+                                  minWidth: 120,
+                                  height: 40,
+                                  px: 0.75,
+                                  py: 0,
+                                  whiteSpace: 'nowrap',
+                                  flexShrink: 0,
+                                }}
+                                onClick={() => handleUpdateAmount(item)}
+                                disabled={savingAmountId === item._id}
+                              >
+                                {savingAmountId === item._id ? (
+                                  <CircularProgress size={17} />
+                                ) : (
+                                  'Update'
+                                )}
+                              </Button>
+                            </Stack>
+                          ) : (
+                            <Typography
+                              fontWeight={Number(item.amountDue) > 0 ? 700 : 400}
+                              color={Number(item.amountDue) > 0 ? 'error.main' : 'text.primary'}
                             >
-                              Not Clear
-                            </Button>
-                          </>
-                        )}
-                      </Box>
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      )}
+                              ₹{Number(item.amountDue || 0).toFixed(2)}
+                            </Typography>
+                          )}
+                        </TableCell>
 
-      {/* Pagination */}
-      <TablePagination
-        component="div"
-        count={serverPagination ? totalCount : filteredItems.length}
-        page={page}
-        onPageChange={handlePageChange}
-        rowsPerPage={limit}
-        onRowsPerPageChange={handlePageSizeChange}
-        rowsPerPageOptions={[5, 10, 20, 50]}
-      />
+                        <TableCell align="center">
+                          {onStatusChange ? (
+                            <Stack direction="row" spacing={1} justifyContent="center">
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                color="success"
+                                disabled={status === 'CLEAR' || isSaving}
+                                onClick={() => handleMarkClear(item)}
+                              >
+                                {isSaving && status !== 'CLEAR' ? (
+                                  <CircularProgress size={17} />
+                                ) : (
+                                  'Clear'
+                                )}
+                              </Button>
 
-      {/* NOT_CLEAR Remark Dialog */}
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                color="error"
+                                disabled={status === 'NOT_CLEAR' || isSaving}
+                                onClick={() => handleOpenRemarkDialog(item)}
+                              >
+                                Not Clear
+                              </Button>
+                            </Stack>
+                          ) : (
+                            <Typography variant="caption" color="text.secondary">
+                              Read only
+                            </Typography>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+
+            <TablePagination
+              component="div"
+              count={displayedTotal}
+              page={Math.max(0, currentPage - 1)}
+              onPageChange={(_, page) => onPageChange?.(page + 1)}
+              rowsPerPage={pageSize}
+              onRowsPerPageChange={(event) => onPageSizeChange?.(Number(event.target.value))}
+              rowsPerPageOptions={[5, 10, 25, 50]}
+              labelRowsPerPage="Rows per page:"
+            />
+          </>
+        )}
+      </Paper>
+
+      {/* Not Clear Remark Dialog */}
       <Dialog
         open={Boolean(selectedItem)}
         onClose={handleCloseRemarkDialog}
@@ -412,71 +461,32 @@ export default function DepartmentQueue({
             value={remark}
             onChange={(event) => setRemark(event.target.value.slice(0, 500))}
             helperText={`${remark.length}/500 characters`}
+            error={Boolean(statusError)}
+            disabled={Boolean(savingStatusId)}
           />
+
+          {statusError && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {statusError}
+            </Alert>
+          )}
         </DialogContent>
 
         <DialogActions sx={{ p: 2 }}>
-          <Button onClick={handleCloseRemarkDialog}>Cancel</Button>
-
-          <Button
-            variant="contained"
-            color="error"
-            disabled={!remark.trim()}
-            onClick={handleSubmitNotClear}
-          >
-            Confirm Not Clear
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Amount Due Dialog */}
-      <Dialog open={Boolean(amountItem)} onClose={handleCloseAmountDialog} fullWidth maxWidth="xs">
-        <DialogTitle>Update Amount Due</DialogTitle>
-
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Update the pending amount for{' '}
-            <strong>
-              {amountItem?.student?.name || amountItem?.studentName || 'this student'}
-            </strong>
-            .
-          </Typography>
-
-          <TextField
-            fullWidth
-            required
-            type="number"
-            label="Amount Due (₹)"
-            value={amountDue}
-            onChange={(event) => {
-              setAmountDue(event.target.value);
-              setAmountError('');
-            }}
-            error={Boolean(amountError)}
-            helperText={amountError || 'Enter amount up to 2 decimal places.'}
-            slotProps={{
-              htmlInput: {
-                min: 0,
-                step: '0.01',
-              },
-            }}
-          />
-        </DialogContent>
-
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={handleCloseAmountDialog} disabled={savingAmount}>
+          <Button onClick={handleCloseRemarkDialog} disabled={Boolean(savingStatusId)}>
             Cancel
           </Button>
 
           <Button
             variant="contained"
-            disabled={savingAmount || !amountDue.trim()}
-            onClick={handleSubmitAmount}
+            color="error"
+            disabled={!remark.trim() || Boolean(savingStatusId)}
+            onClick={handleSubmitNotClear}
           >
-            {savingAmount ? <CircularProgress size={20} color="inherit" /> : 'Save Amount'}
+            {savingStatusId ? <CircularProgress size={20} color="inherit" /> : 'Confirm Not Clear'}
           </Button>
         </DialogActions>
       </Dialog>
-    </Paper>
+    </>
   );
 }
