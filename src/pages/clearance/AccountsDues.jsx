@@ -29,6 +29,8 @@ export default function AccountsDues({
   onPageSizeChange,
 }) {
   const [dues, setDues] = useState({});
+  const [validationErrors, setValidationErrors] = useState({});
+  const [updatingRows, setUpdatingRows] = useState({});
 
   const handleChange = (id, field, value) => {
     setDues((prev) => ({
@@ -38,27 +40,48 @@ export default function AccountsDues({
         [field]: value,
       },
     }));
+
+    if (field === 'amountDue') {
+      setValidationErrors((prev) => ({
+        ...prev,
+        [id]: '',
+      }));
+    }
   };
 
-  const handleUpdate = (item) => {
-    const values = dues[item._id] || {};
-
+  const handleUpdate = async (item) => {
+    const id = item._id;
+    const values = dues[id] || {};
     const amountDue = values.amountDue ?? item.amountDue ?? 0;
     const remark = values.remark ?? item.accountsRemark ?? item.remark ?? '';
+    const normalizedAmount = String(amountDue).trim();
 
     if (
-      String(amountDue).trim() === '' ||
-      !Number.isFinite(Number(amountDue)) ||
-      Number(amountDue) < 0 ||
-      !/^\d+(\.\d{1,2})?$/.test(String(amountDue))
+      normalizedAmount === '' ||
+      !Number.isFinite(Number(normalizedAmount)) ||
+      Number(normalizedAmount) < 0 ||
+      !/^\d+(\.\d{1,2})?$/.test(normalizedAmount)
     ) {
+      setValidationErrors((prev) => ({
+        ...prev,
+        [id]: 'Enter a valid amount (maximum 2 decimal places).',
+      }));
       return;
     }
 
-    onUpdateDues?.(item, {
-      amountDue: Number(amountDue),
-      remark,
-    });
+    setValidationErrors((prev) => ({ ...prev, [id]: '' }));
+    setUpdatingRows((prev) => ({ ...prev, [id]: true }));
+
+    try {
+      await onUpdateDues?.(item, {
+        amountDue: Number(normalizedAmount),
+        remark,
+      });
+    } catch {
+      // Parent component displays the API error.
+    } finally {
+      setUpdatingRows((prev) => ({ ...prev, [id]: false }));
+    }
   };
 
   return (
@@ -161,7 +184,10 @@ export default function AccountsDues({
                       value={dues[item._id]?.amountDue ?? item.amountDue ?? 0}
                       onChange={(event) => handleChange(item._id, 'amountDue', event.target.value)}
                       inputProps={{ min: 0, step: '0.01' }}
-                      sx={{ width: 120 }}
+                      error={Boolean(validationErrors[item._id])}
+                      helperText={validationErrors[item._id] || ''}
+                      disabled={Boolean(updatingRows[item._id])}
+                      sx={{ width: 150 }}
                     />
                   </TableCell>
 
@@ -171,6 +197,7 @@ export default function AccountsDues({
                       value={dues[item._id]?.remark ?? item.accountsRemark ?? item.remark ?? ''}
                       onChange={(event) => handleChange(item._id, 'remark', event.target.value)}
                       placeholder="Enter remark"
+                      disabled={Boolean(updatingRows[item._id])}
                     />
                   </TableCell>
 
@@ -178,10 +205,14 @@ export default function AccountsDues({
                     <Button
                       size="small"
                       variant="contained"
-                      disabled={!onUpdateDues || loading}
+                      disabled={!onUpdateDues || loading || Boolean(updatingRows[item._id])}
                       onClick={() => handleUpdate(item)}
                     >
-                      Update
+                      {updatingRows[item._id] ? (
+                        <CircularProgress size={18} color="inherit" />
+                      ) : (
+                        'Update'
+                      )}
                     </Button>
                   </TableCell>
                 </TableRow>

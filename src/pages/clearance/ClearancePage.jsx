@@ -1,95 +1,261 @@
 import { useState, useEffect, useCallback } from 'react';
 
 import {
-  Box,
-  Paper,
-  Typography,
-  TextField,
-  Button,
-  Checkbox,
-  FormControlLabel,
-  Stack,
-  Tabs,
-  Tab,
   Alert,
-  CircularProgress,
+  Box,
+  Button,
   Chip,
+  CircularProgress,
+  Divider,
+  Paper,
+  Stack,
+  Tab,
+  Tabs,
+  Typography,
 } from '@mui/material';
 
-import Autocomplete from '@mui/material/Autocomplete';
 import DepartmentQueue from './DepartmentQueue';
 import AccountsDues from './AccountsDues';
+
 import { clearanceApi } from '../../api/clearance';
 import { useAuth } from '@/hooks/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
-import { studentsApi } from '../../api/students';
-import { useList } from '@/hooks/useList';
-
-const initialForm = {
-  studentId: '',
-  lastClassAttended: '',
-  leavingReason: '',
-  documentsEnclosed: {
-    tenthMarksheet: false,
-    twelfthMarksheet: false,
-    yearMarksheets: false,
-    semesterMarksheets: false,
-  },
-  declarations: {
-    feesPaid: false,
-    duesCleared: false,
-    booksReturned: false,
-  },
-};
-
-const documentOptions = [
-  ['tenthMarksheet', '10th Marksheet'],
-  ['twelfthMarksheet', '12th Marksheet'],
-  ['yearMarksheets', 'Year-wise Marksheets'],
-  ['semesterMarksheets', 'Semester-wise Marksheets'],
-];
-
-const declarationOptions = [
-  ['feesPaid', 'All applicable fees have been paid.'],
-  ['duesCleared', 'All outstanding dues have been cleared.'],
-  ['booksReturned', 'All issued library books have been returned.'],
-];
 
 const getStatusChipSx = (status) => {
-  const normalizedStatus = status?.toUpperCase();
-
-  const statusStyles = {
+  const styles = {
     CLEAR: {
-      backgroundColor: '#DDF2FC',
+      bgcolor: '#DDF2FC',
       color: '#176B91',
       borderColor: '#B8E2F4',
     },
     NOT_CLEAR: {
-      backgroundColor: '#FCE9DF',
+      bgcolor: '#FCE9DF',
       color: '#A64B2A',
       borderColor: '#F1C7B3',
     },
     PENDING: {
-      backgroundColor: '#FFFFFF',
-      color: '#596273',
-      borderColor: '#D9DDE4',
+      bgcolor: '#FFF4D6',
+      color: '#856404',
+      borderColor: '#F0DFA8',
     },
   };
 
   return {
     fontWeight: 600,
-    borderRadius: '999px',
     border: '1px solid',
-    height: 26,
-    flexShrink: 0,
-    ...(statusStyles[normalizedStatus] || statusStyles.PENDING),
-    '& .MuiChip-label': {
-      px: 1.25,
-    },
+    borderRadius: '999px',
+    ...(styles[status?.toUpperCase()] || styles.PENDING),
   };
 };
 
-// The institute-specific key resets local page state when the institute changes.
+const formatStatus = (status) => (status || 'PENDING').replaceAll('_', ' ');
+
+const formatBoolean = (value) => (value ? 'Yes' : 'No');
+
+function StatusChip({ status, sx }) {
+  return <Chip size="small" label={formatStatus(status)} sx={[getStatusChipSx(status), sx]} />;
+}
+
+function DetailItem({ label, value }) {
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Typography variant="caption" color="text.secondary">
+        {label}
+      </Typography>
+
+      <Typography variant="body2" fontWeight={500} sx={{ overflowWrap: 'anywhere' }}>
+        {value || '—'}
+      </Typography>
+    </Box>
+  );
+}
+
+function ApplicationDetails({ application }) {
+  const documents = application.documentsEnclosed || {};
+  const declarations = application.declarations || {};
+
+  const documentRows = [
+    ['10th Marksheet', documents.tenthMarksheet],
+    ['12th Marksheet', documents.twelfthMarksheet],
+    [
+      'Year / Semester Marksheets',
+      documents.yearSemesterMarkSheets ??
+        documents.yearSemesterMarksheets ??
+        documents.yearMarksheets ??
+        documents.semesterMarksheets,
+    ],
+  ];
+
+  const declarationRows = [
+    ['Fees paid', declarations.feesPaid],
+    ['Dues cleared', declarations.duesCleared],
+    ['Books returned', declarations.booksReturned],
+  ];
+
+  return (
+    <Box
+      sx={{
+        mt: 2,
+        p: 2,
+        bgcolor: 'action.hover',
+        borderRadius: 2,
+      }}
+    >
+      <Typography fontWeight={700} sx={{ mb: 1.5 }}>
+        Application Details
+      </Typography>
+
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: '1fr',
+            sm: 'repeat(2, minmax(0, 1fr))',
+          },
+          gap: 2,
+        }}
+      >
+        <DetailItem label="Last Class Attended" value={application.lastClassAttended} />
+
+        <DetailItem label="Reason for Leaving" value={application.leavingReason} />
+      </Box>
+
+      <Divider sx={{ my: 2 }} />
+
+      <Typography variant="body2" fontWeight={700} sx={{ mb: 1 }}>
+        Documents Enclosed
+      </Typography>
+
+      <Stack direction="row" flexWrap="wrap" gap={1.5} sx={{ mb: 2 }}>
+        {documentRows.map(([label, value]) => (
+          <Chip
+            key={label}
+            size="small"
+            variant="outlined"
+            label={`${label}: ${formatBoolean(value)}`}
+          />
+        ))}
+      </Stack>
+
+      <Typography variant="body2" fontWeight={700} sx={{ mb: 1 }}>
+        Student Declarations
+      </Typography>
+
+      <Stack direction="row" flexWrap="wrap" gap={1.5}>
+        {declarationRows.map(([label, value]) => (
+          <Chip
+            key={label}
+            size="small"
+            variant="outlined"
+            color={value ? 'success' : 'default'}
+            label={`${label}: ${formatBoolean(value)}`}
+          />
+        ))}
+      </Stack>
+    </Box>
+  );
+}
+
+function ApplicationCard({ application }) {
+  const student = application.student || {};
+
+  const departments = application.departmentWiseStatus || [];
+
+  return (
+    <Paper
+      variant="outlined"
+      sx={{
+        p: 2.5,
+        borderRadius: 2,
+      }}
+    >
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        justifyContent="space-between"
+        alignItems={{ xs: 'flex-start', sm: 'center' }}
+        spacing={1.5}
+        sx={{ width: '100%' }}
+      >
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Typography fontWeight={700} fontSize="1rem">
+            {student.name || application.studentName || 'Student'}
+          </Typography>
+
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            Scholar No.: {student.scholarNo || '—'}
+            {'  |  '}
+            Roll No.: {student.rollNo || '—'}
+          </Typography>
+        </Box>
+
+        <StatusChip
+          status={application.overallStatus}
+          sx={{ ml: 'auto', alignSelf: { xs: 'flex-end', sm: 'auto' } }}
+        />
+      </Stack>
+
+      <ApplicationDetails application={application} />
+
+      <Divider sx={{ my: 2 }} />
+
+      <Typography fontWeight={700} sx={{ mb: 1.5 }}>
+        Department Clearance Status
+      </Typography>
+
+      {departments.length === 0 ? (
+        <Typography color="text.secondary" variant="body2">
+          No department clearance records found.
+        </Typography>
+      ) : (
+        <Stack spacing={1}>
+          {departments.map((department, index) => (
+            <Stack
+              key={department.departmentId || department.itemId || department._id || index}
+              direction="row"
+              justifyContent="space-between"
+              alignItems="center"
+              spacing={2}
+              sx={{
+                p: 1.25,
+                borderRadius: 1.5,
+                bgcolor: 'action.hover',
+              }}
+            >
+              <Box sx={{ minWidth: 0, flex: 1 }}>
+                <Typography fontWeight={600} variant="body2">
+                  {department.departmentName || 'Department'}
+                </Typography>
+
+                {department.remark && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ display: 'block', mt: 0.4 }}
+                  >
+                    Remark: {department.remark}
+                  </Typography>
+                )}
+
+                {Number(department.amountDue) > 0 && (
+                  <Typography
+                    variant="caption"
+                    color="error.main"
+                    sx={{ display: 'block', mt: 0.4 }}
+                  >
+                    Amount Due: ₹{Number(department.amountDue).toFixed(2)}
+                  </Typography>
+                )}
+              </Box>
+
+              <StatusChip status={department.status} />
+            </Stack>
+          ))}
+        </Stack>
+      )}
+    </Paper>
+  );
+}
+
 export default function ClearancePage() {
   const { selectedInstitute } = useAuth();
 
@@ -97,58 +263,52 @@ export default function ClearancePage() {
 }
 
 function ClearancePageContent() {
+  const { can, isSuperAdmin } = useAuth();
+
+  const canViewClearance = can(PERMISSIONS.CLEARANCE_VIEW);
+  const canActClearance = can(PERMISSIONS.CLEARANCE_ACT);
+
+  const canAccountsView = can(PERMISSIONS.CLEARANCE_ACCOUNTS_VIEW);
+  const canAccountsAct = can(PERMISSIONS.CLEARANCE_ACCOUNTS_ACT);
+
+  // TC Applications are visible only to TC-authorized users and Super Admin.
+  const canViewApplications = isSuperAdmin || can(PERMISSIONS.TC_READ) || can(PERMISSIONS.TC_APPLY);
+
+  const canViewDepartmentQueue =
+    isSuperAdmin || (canViewClearance && canActClearance && !canAccountsView);
+
   const [activeTab, setActiveTab] = useState(0);
 
-  const [form, setForm] = useState(initialForm);
-  const [selectedStudent, setSelectedStudent] = useState(null);
-  const [studentSearch, setStudentSearch] = useState('');
+  const [message, setMessage] = useState(null);
 
-  const {
-    rows: studentOptions,
-    loading: studentsLoading,
-    error: studentsError,
-    setParams: setStudentParams,
-  } = useList(studentsApi.list, {
+  const [applications, setApplications] = useState([]);
+  const [applicationsLoading, setApplicationsLoading] = useState(false);
+
+  const [queueItems, setQueueItems] = useState([]);
+  const [queueLoading, setQueueLoading] = useState(false);
+  const [queueTotal, setQueueTotal] = useState(0);
+  const [departmentPendingCount, setDepartmentPendingCount] = useState(0);
+
+  const [queueParams, setQueueParams] = useState({
+    page: 1,
+    limit: 10,
+    search: '',
+    status: '',
+  });
+
+  const [accountsItems, setAccountsItems] = useState([]);
+  const [accountsLoading, setAccountsLoading] = useState(false);
+  const [accountsPendingCount, setAccountsPendingCount] = useState(0);
+  const [accountsTotal, setAccountsTotal] = useState(0);
+
+  const [accountsParams, setAccountsParams] = useState({
     page: 1,
     limit: 10,
     search: '',
   });
 
-  useEffect(() => {
-    setStudentParams({ search: studentSearch });
-  }, [studentSearch, setStudentParams]);
-
-  const [loading, setLoading] = useState(false);
-  const [queueLoading, setQueueLoading] = useState(false);
-  const [applicationsLoading, setApplicationsLoading] = useState(false);
-
-  const [applications, setApplications] = useState([]);
-  const [queueItems, setQueueItems] = useState([]);
-  const [queueTotal, setQueueTotal] = useState(0);
-  const [accountsItems, setAccountsItems] = useState([]);
-  const [accountsLoading, setAccountsLoading] = useState(false);
-  const [accountsPendingCount, setAccountsPendingCount] = useState(0);
-  const [accountsTotal, setAccountsTotal] = useState(0);
-  const [accountsParams, setAccountsParams] = useState({ page: 1, limit: 10, search: '' });
-  const [departmentPendingCount, setDepartmentPendingCount] = useState(0);
-  const [queueParams, setQueueParams] = useState({ page: 1, limit: 10, search: '', status: '' });
-  const [message, setMessage] = useState(null);
-
-  const { can, isSuperAdmin } = useAuth();
-
-  const canApplyTC = can(PERMISSIONS.TC_APPLY);
-  const canViewClearance = can(PERMISSIONS.CLEARANCE_VIEW);
-  const canActClearance = can(PERMISSIONS.CLEARANCE_ACT);
-  const canAccountsView = can(PERMISSIONS.CLEARANCE_ACCOUNTS_VIEW);
-  const canAccountsAct = can(PERMISSIONS.CLEARANCE_ACCOUNTS_ACT);
-  const canViewApplications =
-    canViewClearance && (canApplyTC || can(PERMISSIONS.TC_READ) || isSuperAdmin);
-  const canViewDepartmentQueue =
-    isSuperAdmin || (canViewClearance && canActClearance && !canAccountsView);
-
-  // Keep the selected tab valid when a role cannot access the active section.
   const visibleActiveTab =
-    (activeTab === 0 && !canViewApplications && !canApplyTC) ||
+    (activeTab === 0 && !canViewApplications) ||
     (activeTab === 1 && !canViewDepartmentQueue) ||
     (activeTab === 2 && !canAccountsView)
       ? canAccountsView
@@ -170,12 +330,13 @@ function ClearancePageContent() {
     } catch (error) {
       setMessage({
         type: 'error',
-        text: error?.message || 'Unable to load TC applications.',
+        text: error?.message || 'Unable to load submitted applications.',
       });
     } finally {
       setApplicationsLoading(false);
     }
   }, [canViewApplications]);
+
   const fetchDepartmentQueue = useCallback(async () => {
     if (!canViewDepartmentQueue) return;
 
@@ -189,13 +350,15 @@ function ClearancePageContent() {
 
         const departmentRows = applicationRows.flatMap((application) =>
           (application.departmentWiseStatus || []).map((department, index) => ({
+            ...department,
             _id:
               department.clearanceItemId ||
               department.itemId ||
               department._id ||
               `${application._id}-${department.departmentId || index}`,
-            studentId: application.student?._id || application.studentId,
-            studentName: application.student?.name || 'Student',
+            applicationId: application._id,
+            student: application.student,
+            studentName: application.student?.name || application.studentName || 'Student',
             departmentName: department.departmentName || 'Department',
             status: department.status || 'PENDING',
             remark: department.remark || '',
@@ -205,11 +368,18 @@ function ClearancePageContent() {
 
         setQueueItems(departmentRows);
         setQueueTotal(departmentRows.length);
+
         return;
       }
 
+      const filteredQueueParams = Object.fromEntries(
+        Object.entries(queueParams).filter(
+          ([, value]) => value !== '' && value !== null && value !== undefined,
+        ),
+      );
+
       const [response, countResponse] = await Promise.all([
-        clearanceApi.getQueue(queueParams),
+        clearanceApi.getQueue(filteredQueueParams),
         clearanceApi.getPendingCount(),
       ]);
 
@@ -225,20 +395,29 @@ function ClearancePageContent() {
       setQueueLoading(false);
     }
   }, [canViewDepartmentQueue, isSuperAdmin, queueParams]);
+
   const fetchAccountsDues = useCallback(async () => {
     if (!canAccountsView) return;
 
     try {
       setAccountsLoading(true);
+
       const [response, countResponse] = await Promise.all([
-        clearanceApi.getPendingDues({ ...accountsParams, includeZero: true }),
+        clearanceApi.getPendingDues({
+          ...accountsParams,
+          includeZero: true,
+        }),
         clearanceApi.getAccountsPendingCount(),
       ]);
+
       setAccountsItems(Array.isArray(response?.rows) ? response.rows : []);
       setAccountsTotal(response?.total || 0);
       setAccountsPendingCount(countResponse?.pendingCount || 0);
     } catch (error) {
-      setMessage({ type: 'error', text: error?.message || 'Unable to load Accounts dues.' });
+      setMessage({
+        type: 'error',
+        text: error?.message || 'Unable to load Accounts dues.',
+      });
     } finally {
       setAccountsLoading(false);
     }
@@ -276,41 +455,61 @@ function ClearancePageContent() {
     const normalizedRemark = remark.trim();
 
     if (status === 'NOT_CLEAR' && !normalizedRemark) {
-      setMessage({
-        type: 'error',
-        text: 'Remark is required when marking clearance as Not Clear.',
-      });
-      return;
+      const error = new Error('Remark is required when marking clearance as Not Clear.');
+
+      setMessage({ type: 'error', text: error.message });
+      throw error;
     }
 
     try {
       await clearanceApi.updateItem(item._id, {
         status,
-        ...(status === 'NOT_CLEAR' ? { remark: normalizedRemark } : { remark: '' }),
+        remark: status === 'NOT_CLEAR' ? normalizedRemark : '',
       });
 
       setMessage({
         type: 'success',
-        text: `Clearance marked as ${status}.`,
+        text: `Clearance marked as ${formatStatus(status)}.`,
       });
 
       await fetchDepartmentQueue();
-      await fetchApplications();
+
+      if (canViewApplications) {
+        await fetchApplications();
+      }
     } catch (error) {
       setMessage({
         type: 'error',
         text: error?.message || 'Unable to update clearance status.',
       });
+
+      throw error;
     }
   };
 
   const handleDepartmentAmountDueChange = async (item, amountDue) => {
     try {
       await clearanceApi.updateItem(item._id, { amountDue });
-      setMessage({ type: 'success', text: 'Department amount due updated successfully.' });
+
+      setMessage({
+        type: 'success',
+        text: 'Department amount due updated successfully.',
+      });
+
       await fetchDepartmentQueue();
+
+      if (canViewApplications) {
+        await fetchApplications();
+      }
     } catch (error) {
-      setMessage({ type: 'error', text: error?.message || 'Unable to update amount due.' });
+      setMessage({
+        type: 'error',
+        text:
+          error?.response?.data?.error?.message ||
+          error?.message ||
+          'Unable to update department amount due.',
+      });
+
       throw error;
     }
   };
@@ -319,7 +518,6 @@ function ClearancePageContent() {
     const rawAmount = values?.amountDue;
     const amountDue = Number(rawAmount);
 
-    // Validate amount before sending the API request.
     if (
       rawAmount === '' ||
       rawAmount === null ||
@@ -328,11 +526,10 @@ function ClearancePageContent() {
       amountDue < 0 ||
       !/^\d+(\.\d{1,2})?$/.test(String(rawAmount).trim())
     ) {
-      setMessage({
-        type: 'error',
-        text: 'Enter a valid amount with up to 2 decimal places.',
-      });
-      return;
+      const error = new Error('Enter a valid amount with up to 2 decimal places.');
+
+      setMessage({ type: 'error', text: error.message });
+      throw error;
     }
 
     try {
@@ -346,21 +543,6 @@ function ClearancePageContent() {
         text: 'Student dues updated successfully.',
       });
 
-      // Clear the edited values for this row after a successful update.
-      setAccountsItems((prev) =>
-        prev.map((row) =>
-          row._id === item._id
-            ? {
-                ...row,
-                amountDue,
-                accountsRemark: String(values?.remark ?? '').trim(),
-                accountsStatus: 'VERIFIED',
-              }
-            : row,
-        ),
-      );
-
-      // Refresh the list and pending count from the backend.
       await fetchAccountsDues();
     } catch (error) {
       setMessage({
@@ -368,137 +550,39 @@ function ClearancePageContent() {
         text:
           error?.response?.data?.error?.message ||
           error?.message ||
-          'Unable to update student dues. Please try again.',
+          'Unable to update student dues.',
       });
+
+      throw error;
     }
-  };
-
-  const handleChange = (event) => {
-    const { name, value } = event.target;
-
-    setForm((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
-
-  const handleCheckboxChange = (section, field) => (event) => {
-    setForm((prev) => ({
-      ...prev,
-      [section]: {
-        ...prev[section],
-        [field]: event.target.checked,
-      },
-    }));
-  };
-
-  const handleReset = () => {
-    setForm({
-      ...initialForm,
-      documentsEnclosed: { ...initialForm.documentsEnclosed },
-      declarations: { ...initialForm.declarations },
-    });
-
-    setSelectedStudent(null);
-    setStudentSearch('');
-  };
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    setMessage(null);
-
-    if (!selectedStudent?._id) {
-      setMessage({
-        type: 'error',
-        text: 'Please select a student before submitting.',
-      });
-      return;
-    }
-
-    const payload = {
-      studentId: form.studentId.trim(),
-      lastClassAttended: form.lastClassAttended.trim(),
-      leavingReason: form.leavingReason.trim(),
-      documentsEnclosed: {
-        tenthMarksheet: form.documentsEnclosed.tenthMarksheet,
-        twelfthMarksheet: form.documentsEnclosed.twelfthMarksheet,
-        yearSemesterMarksheets:
-          form.documentsEnclosed.yearMarksheets || form.documentsEnclosed.semesterMarksheets,
-      },
-      declarations: {
-        feesPaid: form.declarations.feesPaid,
-        duesCleared: form.declarations.duesCleared,
-        booksReturned: form.declarations.booksReturned,
-      },
-    };
-
-    try {
-      setLoading(true);
-
-      const result = await clearanceApi.createApplication(payload);
-
-      const createdItems = Array.isArray(result?.clearanceItems) ? result.clearanceItems : [];
-
-      setMessage({
-        type: 'success',
-        text: `TC application submitted successfully. Initial status: ${
-          result?.overallStatus || 'PENDING'
-        }. Clearance requests created for ${createdItems.length} department(s).`,
-      });
-
-      handleReset();
-
-      if (canViewClearance) {
-        await fetchApplications();
-      }
-    } catch (error) {
-      setMessage({
-        type: 'error',
-        text:
-          error?.message ||
-          error?.response?.data?.error?.message ||
-          'Unable to submit the application. Please try again.',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const sectionStyle = {
-    p: { xs: 2, md: 3 },
-    borderRadius: 2,
-    border: '1px solid',
-    borderColor: 'divider',
-    boxShadow: 'none',
-  };
-
-  const sectionHeading = {
-    fontWeight: 700,
-    fontSize: '1rem',
-    mb: 2.5,
   };
 
   return (
     <Box sx={{ width: '100%' }}>
       <Box sx={{ mb: 3 }}>
         <Typography variant="h5" fontWeight={700}>
-          Clearance & Transfer Certificate
+          Clearance
         </Typography>
 
         <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-          Manage TC applications and department-wise clearance.
+          Review submitted TC applications and manage department-wise clearance.
         </Typography>
       </Box>
 
       <Paper sx={{ borderRadius: 2, mb: 3 }}>
         <Tabs
           value={visibleActiveTab}
-          onChange={(_, value) => setActiveTab(value)}
+          onChange={(_, value) => {
+            setActiveTab(value);
+            setMessage(null);
+          }}
           variant="scrollable"
           scrollButtons="auto"
         >
-          <Tab label="TC Applications" disabled={!canViewApplications && !canApplyTC} />
+          <Tab label="TC Applications" disabled={!canViewApplications} />
+
           <Tab label="Department Queue" disabled={!canViewDepartmentQueue} />
+
           <Tab label="Accounts Dues" disabled={!canAccountsView} />
         </Tabs>
       </Paper>
@@ -509,351 +593,64 @@ function ClearancePageContent() {
         </Alert>
       )}
 
-      {visibleActiveTab === 0 && canApplyTC && !isSuperAdmin && (
-        <Box
-          component="form"
-          onSubmit={handleSubmit}
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 3,
-          }}
-        >
-          <Paper sx={sectionStyle}>
-            <Typography sx={sectionHeading}>Student Information</Typography>
-
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: {
-                  xs: '1fr',
-                  md: '1fr 1fr',
-                },
-                gap: 2.5,
-              }}
-            >
-              <Autocomplete
-                fullWidth
-                options={studentOptions}
-                value={selectedStudent}
-                loading={studentsLoading}
-                inputValue={
-                  selectedStudent
-                    ? `${selectedStudent.name || ''} (${
-                        selectedStudent.scholarNo ||
-                        selectedStudent.enrollmentNo ||
-                        'No Scholar No.'
-                      })`
-                    : studentSearch
-                }
-                filterOptions={(options) => options}
-                getOptionLabel={(option) =>
-                  `${option.name || ''} (${
-                    option.scholarNo || option.enrollmentNo || 'No Scholar No.'
-                  })`
-                }
-                isOptionEqualToValue={(option, value) => option._id === value._id}
-                onInputChange={(event, value, reason) => {
-                  if (reason === 'input') {
-                    setStudentSearch(value);
-                    setSelectedStudent(null);
-                    setForm((prev) => ({ ...prev, studentId: '' }));
-                  }
-
-                  if (reason === 'clear') {
-                    setStudentSearch('');
-                    setSelectedStudent(null);
-                    setForm((prev) => ({ ...prev, studentId: '' }));
-                  }
-                }}
-                onChange={(event, student) => {
-                  setSelectedStudent(student);
-                  setForm((prev) => ({
-                    ...prev,
-                    studentId: student?._id || '',
-                  }));
-                }}
-                noOptionsText={studentsError ? 'Unable to load students' : 'No students found'}
-                renderOption={(props, student) => (
-                  <Box component="li" {...props} key={student._id}>
-                    <Box>
-                      <Typography fontWeight={600}>{student.name}</Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        Father&apos;s Name: {student.fatherName || '—'} | Scholar No.:{' '}
-                        {student.scholarNo || '—'}
-                      </Typography>
-                    </Box>
-                  </Box>
-                )}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    label="Select Student"
-                    required
-                    placeholder="Search by name, scholar number or enrollment number"
-                    helperText={
-                      studentsError
-                        ? 'Student list could not be loaded. Please refresh and try again.'
-                        : 'Search and select the student applying for a TC.'
-                    }
-                  />
-                )}
-              />
-
-              <TextField
-                fullWidth
-                required
-                label="Last Class Attended"
-                name="lastClassAttended"
-                value={form.lastClassAttended}
-                onChange={handleChange}
-              />
-
-              <Box sx={{ gridColumn: '1 / -1' }}>
-                <TextField
-                  fullWidth
-                  required
-                  multiline
-                  minRows={3}
-                  label="Reason for Leaving"
-                  name="leavingReason"
-                  value={form.leavingReason}
-                  onChange={handleChange}
-                />
-              </Box>
-            </Box>
-          </Paper>
-
-          <Paper sx={sectionStyle}>
-            <Typography sx={sectionHeading}>Documents Enclosed</Typography>
-
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: {
-                  xs: '1fr',
-                  sm: '1fr 1fr',
-                },
-                columnGap: 3,
-                rowGap: 1,
-              }}
-            >
-              {documentOptions.map(([key, label]) => (
-                <FormControlLabel
-                  key={key}
-                  sx={{ m: 0, minHeight: 40 }}
-                  control={
-                    <Checkbox
-                      id={`document-${key}`}
-                      name={`document-${key}`}
-                      checked={form.documentsEnclosed[key]}
-                      onChange={handleCheckboxChange('documentsEnclosed', key)}
-                    />
-                  }
-                  label={label}
-                />
-              ))}
-            </Box>
-          </Paper>
-
-          <Paper sx={sectionStyle}>
-            <Typography sx={sectionHeading}>Student Declarations</Typography>
-
-            <Stack spacing={1.5}>
-              {declarationOptions.map(([key, label]) => (
-                <FormControlLabel
-                  key={key}
-                  sx={{ m: 0 }}
-                  control={
-                    <Checkbox
-                      id={`declaration-${key}`}
-                      name={`declaration-${key}`}
-                      checked={form.declarations[key]}
-                      onChange={handleCheckboxChange('declarations', key)}
-                    />
-                  }
-                  label={label}
-                />
-              ))}
-            </Stack>
-          </Paper>
-
-          <Stack
-            direction="row"
-            spacing={2}
-            sx={{
-              pb: 2,
-              justifyContent: 'flex-end',
-            }}
-          >
-            <Button variant="outlined" onClick={handleReset} disabled={loading}>
-              Reset
-            </Button>
-
-            <Button
-              type="submit"
-              variant="contained"
-              disabled={
-                loading ||
-                !form.studentId.trim() ||
-                !form.lastClassAttended.trim() ||
-                !form.leavingReason.trim()
-              }
-            >
-              {loading ? <CircularProgress size={22} color="inherit" /> : 'Submit Application'}
-            </Button>
-          </Stack>
-        </Box>
-      )}
-
+      {/* Submitted TC Applications - Read Only */}
       {visibleActiveTab === 0 && canViewApplications && (
         <Paper
           sx={{
-            ...sectionStyle,
-            mt: canApplyTC && !isSuperAdmin ? 3 : 0,
+            p: { xs: 2, md: 3 },
+            borderRadius: 2,
+            border: '1px solid',
+            borderColor: 'divider',
+            boxShadow: 'none',
           }}
         >
-          <Box
-            sx={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              width: '100%',
-              mb: 2.5,
-              gap: 2,
-            }}
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+            spacing={2}
+            sx={{ mb: 2.5, width: '100%' }}
           >
-            <Typography fontWeight={700} fontSize="1rem" sx={{ lineHeight: 1.5 }}>
-              Submitted TC Applications
-            </Typography>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography fontWeight={700} fontSize="1rem">
+                Submitted TC Applications
+              </Typography>
+
+              <Typography variant="body2" color="text.secondary">
+                Applications submitted from the Applications page.
+              </Typography>
+            </Box>
 
             <Button
               size="small"
               variant="outlined"
               onClick={fetchApplications}
               disabled={applicationsLoading}
-              sx={{
-                flexShrink: 0,
-                minWidth: 'auto',
-                alignSelf: 'center',
-              }}
+              sx={{ ml: 'auto', flexShrink: 0 }}
             >
               Refresh
             </Button>
-          </Box>
+          </Stack>
 
           {applicationsLoading ? (
-            <Box
-              sx={{
-                display: 'flex',
-                justifyContent: 'center',
-                py: 4,
-              }}
-            >
-              <CircularProgress size={28} />
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 5 }}>
+              <CircularProgress />
             </Box>
           ) : applications.length === 0 ? (
-            <Typography
-              color="text.secondary"
-              sx={{
-                py: 3,
-                textAlign: 'center',
-              }}
-            >
-              No TC applications found.
+            <Typography color="text.secondary" textAlign="center" sx={{ py: 5 }}>
+              No submitted TC applications found.
             </Typography>
           ) : (
             <Stack spacing={2}>
               {applications.map((application) => (
-                <Paper
-                  key={application._id}
-                  variant="outlined"
-                  sx={{
-                    p: 2.5,
-                    borderRadius: 2,
-                  }}
-                >
-                  <Stack
-                    direction="row"
-                    justifyContent="space-between"
-                    alignItems="center"
-                    spacing={1.5}
-                    sx={{
-                      width: '100%',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography fontWeight={700} fontSize="1rem">
-                        {application.student?.name || 'Student'}
-                      </Typography>
-
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                        Scholar No: {application.student?.scholarNo || '—'}
-                        {'  |  '}
-                        Roll No: {application.student?.rollNo || '—'}
-                      </Typography>
-                    </Box>
-
-                    <Chip
-                      label={application.overallStatus?.replace('_', ' ') || 'PENDING'}
-                      size="small"
-                      sx={{
-                        ...getStatusChipSx(application.overallStatus),
-                        ml: 'auto',
-                      }}
-                    />
-                  </Stack>
-
-                  {Array.isArray(application.departmentWiseStatus) &&
-                    application.departmentWiseStatus.length > 0 && (
-                      <Box sx={{ mt: 2.5 }}>
-                        <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
-                          Department Clearance Status
-                        </Typography>
-
-                        <Stack spacing={1}>
-                          {application.departmentWiseStatus.map((department, index) => (
-                            <Stack
-                              key={department.departmentId || department._id || index}
-                              direction="row"
-                              justifyContent="space-between"
-                              alignItems="center"
-                              spacing={2}
-                              sx={{
-                                py: 1,
-                                px: 1.5,
-                                borderRadius: 1.5,
-                                bgcolor: 'action.hover',
-                                width: '100%',
-                              }}
-                            >
-                              <Typography
-                                sx={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                }}
-                              >
-                                {department.departmentName}
-                              </Typography>
-
-                              <Chip
-                                label={department.status?.replace('_', ' ') || 'PENDING'}
-                                size="small"
-                                sx={getStatusChipSx(department.status)}
-                              />
-                            </Stack>
-                          ))}
-                        </Stack>
-                      </Box>
-                    )}
-                </Paper>
+                <ApplicationCard key={application._id} application={application} />
               ))}
             </Stack>
           )}
         </Paper>
       )}
 
+      {/* Department Queue */}
       {visibleActiveTab === 1 && canViewDepartmentQueue && (
         <DepartmentQueue
           items={queueItems}
@@ -867,15 +664,29 @@ function ClearancePageContent() {
           currentPage={queueParams.page}
           pageSize={queueParams.limit}
           totalCount={queueTotal}
+          search={queueParams.search}
+          statusFilter={queueParams.status}
           onPageChange={(page) => setQueueParams((previous) => ({ ...previous, page }))}
           onPageSizeChange={(limit) =>
-            setQueueParams((previous) => ({ ...previous, limit, page: 1 }))
+            setQueueParams((previous) => ({
+              ...previous,
+              limit,
+              page: 1,
+            }))
           }
           onSearchChange={(search) =>
-            setQueueParams((previous) => ({ ...previous, search, page: 1 }))
+            setQueueParams((previous) => ({
+              ...previous,
+              search,
+              page: 1,
+            }))
           }
           onStatusFilterChange={(status) =>
-            setQueueParams((previous) => ({ ...previous, status, page: 1 }))
+            setQueueParams((previous) => ({
+              ...previous,
+              status,
+              page: 1,
+            }))
           }
           onStatusChange={
             !isSuperAdmin && canActClearance ? handleDepartmentStatusChange : undefined
@@ -886,6 +697,7 @@ function ClearancePageContent() {
         />
       )}
 
+      {/* Accounts Dues */}
       {visibleActiveTab === 2 && canAccountsView && (
         <AccountsDues
           items={accountsItems}
@@ -895,13 +707,21 @@ function ClearancePageContent() {
           page={accountsParams.page}
           pageSize={accountsParams.limit}
           onSearchChange={(search) =>
-            setAccountsParams((previous) => ({ ...previous, search, page: 1 }))
+            setAccountsParams((previous) => ({
+              ...previous,
+              search,
+              page: 1,
+            }))
           }
           onPageChange={(page) => setAccountsParams((previous) => ({ ...previous, page }))}
           onPageSizeChange={(limit) =>
-            setAccountsParams((previous) => ({ ...previous, limit, page: 1 }))
+            setAccountsParams((previous) => ({
+              ...previous,
+              limit,
+              page: 1,
+            }))
           }
-          onUpdateDues={canAccountsAct ? handleAccountsDuesUpdate : undefined}
+          onUpdateDues={!isSuperAdmin && canAccountsAct ? handleAccountsDuesUpdate : undefined}
         />
       )}
     </Box>
