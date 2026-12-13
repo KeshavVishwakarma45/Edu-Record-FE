@@ -1,17 +1,14 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Box,
   Button,
-  Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControl,
-  MenuItem,
   Paper,
-  Select,
   Tab,
   Table,
   TableBody,
@@ -23,6 +20,11 @@ import {
   Typography,
 } from '@mui/material';
 
+import { useAuth } from '@/hooks/useAuth';
+import { useNotify } from '@/hooks/useNotify';
+import { tcsApi } from '../../api/tcs';
+import { PERMISSIONS } from '../../constants/permissions';
+
 const setupTabs = [
   'Institute',
   'Universities',
@@ -32,147 +34,61 @@ const setupTabs = [
   'Users',
 ];
 
-const initialSeries = [
-  {
-    id: 'book',
-    series: 'Book serial',
-    shortCode: '—',
-    courses: 'All courses',
-    lastNumber: '1304',
-    nextNumber: '1305',
-    yearlyRestart: 'No',
-    issued: 0,
-  },
-  {
-    id: 'bba',
-    series: 'Ref no.',
-    shortCode: 'BBA',
-    courses: 'BBA',
-    lastNumber: '318',
-    nextNumber: '319',
-    yearlyRestart: 'No',
-    issued: 0,
-  },
-  {
-    id: 'bca',
-    series: 'Ref no.',
-    shortCode: 'BCA',
-    courses: 'BCA',
-    lastNumber: '212',
-    nextNumber: '213',
-    yearlyRestart: 'No',
-    issued: 0,
-  },
-  {
-    id: 'bcom',
-    series: 'Ref no.',
-    shortCode: 'B.Com',
-    courses: 'B.Com',
-    lastNumber: '495',
-    nextNumber: '496',
-    yearlyRestart: 'No',
-    issued: 0,
-  },
-  {
-    id: 'bsc',
-    series: 'Ref no.',
-    shortCode: 'B.Sc',
-    courses: 'B.Sc Bio, B.Sc Micro',
-    lastNumber: '[FROM BOOK]',
-    nextNumber: 'Not set',
-    yearlyRestart: 'No',
-    issued: 0,
-  },
-];
-
 const cardSx = {
   border: '1px solid #e7e9ef',
-  borderRadius: '12px',
+  borderRadius: 3,
   boxShadow: 'none',
   backgroundColor: '#fff',
 };
 
-const headerCellSx = {
-  fontSize: 11,
-  fontWeight: 800,
-  color: '#5f6675',
-  textTransform: 'uppercase',
-  whiteSpace: 'nowrap',
-  py: 1.2,
-};
+function SeriesEditDialog({ row, onClose, onSave, saving }) {
+  const [nextNumber, setNextNumber] = useState(String(row?.nextNumber ?? ''));
 
-const bodyCellSx = {
-  fontSize: 13,
-  color: '#202538',
-  whiteSpace: 'nowrap',
-  py: 1.3,
-};
-
-function SeriesEditDialog({ row, onClose, onSave }) {
-  const [nextNumber, setNextNumber] = useState(
-    row?.nextNumber === 'Not set' ? '' : row?.nextNumber || '',
-  );
-  const [yearlyRestart, setYearlyRestart] = useState(row?.yearlyRestart || 'No');
-
-  const handleSave = () => {
-    if (!nextNumber.trim() || !/^\d+$/.test(nextNumber.trim())) return;
-
-    onSave({
-      ...row,
-      nextNumber: nextNumber.trim(),
-      yearlyRestart,
-    });
-  };
+  const valid =
+    /^\d+$/.test(nextNumber.trim()) &&
+    Number.isSafeInteger(Number(nextNumber)) &&
+    Number(nextNumber) >= 1;
 
   return (
     <Dialog open={Boolean(row)} onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle sx={{ fontWeight: 800 }}>
-        {row?.nextNumber === 'Not set' ? 'Set TC number series' : 'Edit TC number series'}
-      </DialogTitle>
+      <DialogTitle>Edit TC Number Series</DialogTitle>
 
       <DialogContent>
-        <Typography sx={{ color: '#687083', fontSize: 13, mb: 2 }}>
-          {row?.series} · {row?.shortCode}
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          {row?.kind === 'serial' ? 'Book Serial' : `Reference: ${row?.courseShortCode}`}
         </Typography>
-
-        <Typography sx={{ fontSize: 12, fontWeight: 700, mb: 0.6 }}>Next number</Typography>
 
         <TextField
           fullWidth
-          size="small"
+          label="Next number"
+          type="number"
           value={nextNumber}
           onChange={(event) => setNextNumber(event.target.value)}
-          placeholder="Enter next number"
-          inputProps={{ inputMode: 'numeric' }}
+          slotProps={{
+            htmlInput: {
+              min: 1,
+              step: 1,
+            },
+          }}
         />
-
-        <Typography sx={{ fontSize: 12, fontWeight: 700, mt: 2, mb: 0.6 }}>
-          Restarts yearly
-        </Typography>
-
-        <FormControl fullWidth size="small">
-          <Select value={yearlyRestart} onChange={(event) => setYearlyRestart(event.target.value)}>
-            <MenuItem value="No">No</MenuItem>
-            <MenuItem value="Yes">Yes</MenuItem>
-          </Select>
-        </FormControl>
-
-        <Alert severity="info" sx={{ mt: 2, fontSize: 12 }}>
-          Set the next number to one more than the last number written in the paper book.
-        </Alert>
       </DialogContent>
 
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={onClose} color="inherit">
+      <DialogActions>
+        <Button onClick={onClose} disabled={saving}>
           Cancel
         </Button>
 
         <Button
           variant="contained"
-          onClick={handleSave}
-          disabled={!nextNumber.trim() || !/^\d+$/.test(nextNumber.trim())}
+          disabled={!valid || saving}
+          onClick={() =>
+            onSave({
+              ...row,
+              nextNumber: Number(nextNumber),
+            })
+          }
         >
-          Save
+          {saving ? 'Saving…' : 'Save'}
         </Button>
       </DialogActions>
     </Dialog>
@@ -180,173 +96,167 @@ function SeriesEditDialog({ row, onClose, onSave }) {
 }
 
 function TCNumberSeriesTab() {
-  const [rows, setRows] = useState(initialSeries);
-  const [editingRow, setEditingRow] = useState(null);
+  const { selectedInstitute, can } = useAuth();
+  const notify = useNotify();
 
-  const handleSave = (updatedRow) => {
-    setRows((current) => current.map((item) => (item.id === updatedRow.id ? updatedRow : item)));
-    setEditingRow(null);
+  const instituteId = selectedInstitute?.id || selectedInstitute?._id;
+
+  const [rows, setRows] = useState([]);
+  const [editingRow, setEditingRow] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const canManage = can(PERMISSIONS.SETUP_MANAGE);
+
+  const loadSeries = useCallback(async () => {
+    setLoading(true);
+    setError('');
+
+    try {
+      const data = await tcsApi.listSeries(instituteId);
+      setRows(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err?.message || 'Unable to load TC number series.');
+    } finally {
+      setLoading(false);
+    }
+  }, [instituteId]);
+
+  useEffect(() => {
+    const timerId = window.setTimeout(() => {
+      loadSeries();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [loadSeries]);
+
+  const handleSave = async (row) => {
+    if (!row?._id) {
+      notify.error('Series ID is missing. Reload the page and try again.');
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      await tcsApi.updateSeries(row._id, { nextNumber: row.nextNumber }, instituteId);
+
+      notify.success('TC number series updated.');
+      setEditingRow(null);
+      await loadSeries();
+    } catch (err) {
+      notify.error(err);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <>
-      <Alert
-        severity="info"
-        variant="outlined"
-        sx={{
-          mb: 2.2,
-          borderRadius: 2,
-          borderColor: '#7397ed',
-          color: '#202538',
-          alignItems: 'center',
-          '& .MuiAlert-icon': { color: '#343b49' },
-          '& .MuiAlert-message': {
-            fontSize: 13,
-            lineHeight: 1.55,
-          },
-        }}
-      >
-        Set each “next number” to one more than the last number written in the paper book on the
-        go-live day. Numbers are never reused or skipped. Courses with the same short code (B.Sc Bio
-        and B.Sc Micro) share one Ref series.
+    <Box>
+      <Alert severity="info" sx={{ mb: 2 }}>
+        Next number should match the next unused number in the physical TC register. Yearly restart
+        is not configurable through the current backend API.
       </Alert>
+
+      {error && (
+        <Alert
+          severity="error"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={loadSeries} disabled={loading}>
+              Retry
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      )}
 
       <Paper sx={{ ...cardSx, overflow: 'hidden' }}>
         <Box
           sx={{
-            px: 2.5,
-            py: 1.7,
+            p: 2,
             display: 'flex',
-            alignItems: { xs: 'flex-start', md: 'center' },
             justifyContent: 'space-between',
-            gap: 1.5,
+            alignItems: 'center',
+            gap: 2,
             flexWrap: 'wrap',
-            borderBottom: '1px solid #e7e9ef',
           }}
         >
-          <Box>
-            <Typography sx={{ fontSize: 16, fontWeight: 800 }}>SSISM number series</Typography>
+          <Typography fontWeight={800}>TC Number Series</Typography>
 
-            <Typography sx={{ fontSize: 12.5, color: '#687083', mt: 0.3 }}>
-              Example of the next TC: SSISM/TC/2026/B.Com/496 · serial 1305
-            </Typography>
-          </Box>
-
-          <Chip
-            label="Yearly restart: waiting for Society (Q1)"
-            size="small"
-            sx={{
-              bgcolor: '#fff0e7',
-              color: '#34313a',
-              fontSize: 11,
-              fontWeight: 750,
-            }}
-          />
+          <Button size="small" onClick={loadSeries} disabled={loading}>
+            Refresh
+          </Button>
         </Box>
 
-        <Box sx={{ overflowX: 'auto' }}>
-          <Table size="small" sx={{ minWidth: 940 }}>
-            <TableHead>
-              <TableRow sx={{ bgcolor: '#fffaf5' }}>
-                {[
-                  'Series',
-                  'Short code',
-                  'Courses',
-                  'Last in paper book',
-                  'Next number',
-                  'Restarts yearly',
-                  'TCs issued',
-                  '',
-                ].map((heading, index) => (
-                  <TableCell key={index} sx={headerCellSx}>
-                    {heading}
-                  </TableCell>
-                ))}
-              </TableRow>
-            </TableHead>
+        {loading ? (
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'center',
+              py: 5,
+            }}
+          >
+            <CircularProgress size={28} />
+          </Box>
+        ) : rows.length === 0 ? (
+          <Typography color="text.secondary" textAlign="center" sx={{ py: 5 }}>
+            No TC number series configured for this institute.
+          </Typography>
+        ) : (
+          <Box sx={{ overflowX: 'auto' }}>
+            <Table size="small" sx={{ minWidth: 600 }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>Series</TableCell>
+                  <TableCell>Course Code</TableCell>
+                  <TableCell>Year</TableCell>
+                  <TableCell>Next Number</TableCell>
+                  <TableCell align="right">Action</TableCell>
+                </TableRow>
+              </TableHead>
 
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.id} hover>
-                  <TableCell sx={{ ...bodyCellSx, fontWeight: 750 }}>{row.series}</TableCell>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow key={row._id}>
+                    <TableCell>{row.kind === 'serial' ? 'Book Serial' : 'Reference'}</TableCell>
 
-                  <TableCell sx={bodyCellSx}>{row.shortCode}</TableCell>
+                    <TableCell>{row.courseShortCode || 'All courses'}</TableCell>
 
-                  <TableCell sx={bodyCellSx}>
-                    {row.courses}
-                    {row.id === 'bsc' && (
-                      <Chip
-                        label="shared"
+                    <TableCell>{row.year ?? 'No yearly setting'}</TableCell>
+
+                    <TableCell>{row.nextNumber}</TableCell>
+
+                    <TableCell align="right">
+                      <Button
                         size="small"
                         variant="outlined"
-                        sx={{
-                          height: 18,
-                          ml: 0.5,
-                          fontSize: 10,
-                          fontWeight: 700,
-                        }}
-                      />
-                    )}
-                  </TableCell>
-
-                  <TableCell sx={bodyCellSx}>{row.lastNumber}</TableCell>
-
-                  <TableCell sx={{ ...bodyCellSx, fontWeight: 800 }}>{row.nextNumber}</TableCell>
-
-                  <TableCell sx={bodyCellSx}>{row.yearlyRestart}</TableCell>
-
-                  <TableCell sx={bodyCellSx}>{row.issued}</TableCell>
-
-                  <TableCell sx={{ ...bodyCellSx, textAlign: 'right' }}>
-                    <Button
-                      size="small"
-                      variant={row.nextNumber === 'Not set' ? 'contained' : 'outlined'}
-                      onClick={() => setEditingRow(row)}
-                      sx={{
-                        minWidth: 58,
-                        px: 1.7,
-                        borderRadius: 5,
-                        textTransform: 'none',
-                        fontWeight: 750,
-                        fontSize: 12,
-                        ...(row.nextNumber === 'Not set'
-                          ? {
-                              bgcolor: '#3267df',
-                              boxShadow: 'none',
-                              '&:hover': {
-                                bgcolor: '#2858c5',
-                                boxShadow: 'none',
-                              },
-                            }
-                          : {
-                              color: '#202538',
-                              borderColor: '#bfc5d0',
-                            }),
-                      }}
-                    >
-                      {row.nextNumber === 'Not set' ? 'Set' : 'Edit'}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Box>
-
-        <Box sx={{ px: 2.5, py: 1.4 }}>
-          <Typography sx={{ color: '#687083', fontSize: 12.5 }}>
-            A series cannot be edited once a TC has been issued from it; ask the project owner.
-          </Typography>
-        </Box>
+                        disabled={!canManage || saving}
+                        onClick={() => setEditingRow(row)}
+                      >
+                        Edit
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Box>
+        )}
       </Paper>
 
       <SeriesEditDialog
-        key={editingRow?._id || editingRow?.id || 'new'}
+        key={editingRow?._id || 'closed'}
         row={editingRow}
+        saving={saving}
         onClose={() => setEditingRow(null)}
         onSave={handleSave}
       />
-    </>
+    </Box>
   );
 }
 
@@ -415,8 +325,8 @@ export default function SetupPage() {
               },
             }}
           >
-            {setupTabs.map((label) => (
-              <Tab key={label} label={label} />
+            {setupTabs.map((label, index) => (
+              <Tab key={label} label={label} value={index} />
             ))}
           </Tabs>
         </Box>
@@ -435,7 +345,7 @@ export default function SetupPage() {
             </Typography>
 
             <Typography sx={{ mt: 0.7, color: '#687083', fontSize: 13 }}>
-              This tab is not part of the current TC number series screen yet.
+              This tab is not implemented in the current TC number series screen.
             </Typography>
           </Paper>
         )}

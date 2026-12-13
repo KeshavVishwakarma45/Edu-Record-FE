@@ -382,7 +382,7 @@ const StudentProfilePage = () => {
             </Tabs>
 
             <Box sx={{ p: { xs: 2, sm: 3 } }}>
-              {activeTab === 0 && <StudentResultsTab studentId={id} />}
+              {activeTab === 0 && <StudentResultsTab studentId={id} instituteId={instituteId} />}
 
               {activeTab === 1 && (
                 <StudentDocumentsTab

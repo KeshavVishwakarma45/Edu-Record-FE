@@ -50,7 +50,7 @@ export const inwardApi = {
 
   getPending: (params, instituteId) =>
     api
-      .get('/inward-pending', {
+      .get('/inward-batches/pending', {
         ...inInstitute(instituteId),
         params,
       })

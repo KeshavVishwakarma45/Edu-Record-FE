@@ -24,7 +24,7 @@ import {
   Typography,
 } from '@mui/material';
 
-const statusOptions = [
+const STATUS_OPTIONS = [
   { value: '', label: 'All Statuses' },
   { value: 'PENDING', label: 'Pending' },
   { value: 'CLEAR', label: 'Clear' },
@@ -36,6 +36,8 @@ const getStatusColor = (status) => {
   if (status === 'NOT_CLEAR') return 'error';
   return 'warning';
 };
+
+const getStudentName = (item) => item.student?.name || item.studentName || 'Student';
 
 export default function DepartmentQueue({
   items = [],
@@ -57,7 +59,7 @@ export default function DepartmentQueue({
   const [selectedItem, setSelectedItem] = useState(null);
   const [remark, setRemark] = useState('');
   const [statusError, setStatusError] = useState('');
-
+  const [actionError, setActionError] = useState('');
   const [savingStatusId, setSavingStatusId] = useState(null);
   const [amountValues, setAmountValues] = useState({});
   const [amountErrors, setAmountErrors] = useState({});
@@ -69,11 +71,20 @@ export default function DepartmentQueue({
     const normalizedSearch = search.trim().toLowerCase();
 
     return items.filter((item) => {
+      const searchableValues = [
+        getStudentName(item),
+        item.student?.scholarNo,
+        item.departmentName,
+        item.remark,
+      ];
+
       const matchesSearch =
         !normalizedSearch ||
-        [item.student?.name, item.studentName, item.departmentName, item.remark]
-          .filter(Boolean)
-          .some((value) => String(value).toLowerCase().includes(normalizedSearch));
+        searchableValues.some((value) =>
+          String(value || '')
+            .toLowerCase()
+            .includes(normalizedSearch),
+        );
 
       const matchesStatus = !statusFilter || item.status === statusFilter;
 
@@ -85,19 +96,19 @@ export default function DepartmentQueue({
     if (serverPagination) return filteredItems;
 
     const start = (currentPage - 1) * pageSize;
-
     return filteredItems.slice(start, start + pageSize);
   }, [filteredItems, currentPage, pageSize, serverPagination]);
 
   const displayedTotal = serverPagination ? totalCount : filteredItems.length;
 
-  const handleOpenRemarkDialog = (item) => {
+  const openRemarkDialog = (item) => {
     setSelectedItem(item);
     setRemark('');
     setStatusError('');
+    setActionError('');
   };
 
-  const handleCloseRemarkDialog = () => {
+  const closeRemarkDialog = () => {
     if (savingStatusId) return;
 
     setSelectedItem(null);
@@ -105,61 +116,74 @@ export default function DepartmentQueue({
     setStatusError('');
   };
 
-  const handleSubmitNotClear = async () => {
-    if (!selectedItem || !onStatusChange) return;
-
-    if (!remark.trim()) {
-      setStatusError('Remark is required.');
-      return;
-    }
-
-    try {
-      setSavingStatusId(selectedItem._id);
-      setStatusError('');
-
-      await onStatusChange(selectedItem, 'NOT_CLEAR', remark.trim());
-
-      setSelectedItem(null);
-      setRemark('');
-    } catch (error) {
-      setStatusError(error?.message || 'Unable to update clearance status.');
-    } finally {
-      setSavingStatusId(null);
-    }
-  };
-
-  const handleMarkClear = async (item) => {
+  const handleStatusUpdate = async (item, status, reason = '') => {
     if (!onStatusChange) return;
 
     try {
       setSavingStatusId(item._id);
+      setActionError('');
+      setStatusError('');
 
-      await onStatusChange(item, 'CLEAR', '');
+      await onStatusChange(item, status, reason);
+
+      if (status === 'NOT_CLEAR') {
+        setSelectedItem(null);
+        setRemark('');
+      }
     } catch (error) {
-      // Parent displays the API error message.
-      console.error('Unable to mark clearance as clear:', error);
+      const message = error?.message || 'Unable to update clearance status.';
+
+      if (status === 'NOT_CLEAR') {
+        setStatusError(message);
+      } else {
+        setActionError(message);
+      }
     } finally {
       setSavingStatusId(null);
     }
   };
 
-  const handleAmountChange = (itemId, value) => {
-    setAmountValues((previous) => ({ ...previous, [itemId]: value }));
-    setAmountErrors((previous) => ({ ...previous, [itemId]: '' }));
+  const handleSubmitNotClear = async () => {
+    if (!selectedItem) return;
+
+    const trimmedRemark = remark.trim();
+
+    if (!trimmedRemark) {
+      setStatusError('Remark is required.');
+      return;
+    }
+
+    await handleStatusUpdate(selectedItem, 'NOT_CLEAR', trimmedRemark);
   };
 
-  const handleUpdateAmount = async (item) => {
+  const handleAmountChange = (itemId, value) => {
+    setAmountValues((previous) => ({
+      ...previous,
+      [itemId]: value,
+    }));
+
+    setAmountErrors((previous) => ({
+      ...previous,
+      [itemId]: '',
+    }));
+
+    setActionError('');
+  };
+
+  const handleAmountUpdate = async (item) => {
     if (!onAmountDueChange) return;
 
     const rawAmount = amountValues[item._id] ?? String(item.amountDue ?? 0);
-    const amountDue = Number(rawAmount);
+    const trimmedAmount = String(rawAmount).trim();
+    const amountDue = Number(trimmedAmount);
 
-    if (
-      String(rawAmount).trim() === '' ||
-      !Number.isFinite(amountDue) ||
-      amountDue < 0 ||
-      !/^\d+(\.\d{1,2})?$/.test(String(rawAmount).trim())
-    ) {
+    const validAmount =
+      trimmedAmount !== '' &&
+      Number.isFinite(amountDue) &&
+      amountDue >= 0 &&
+      /^\d+(\.\d{1,2})?$/.test(trimmedAmount);
+
+    if (!validAmount) {
       setAmountErrors((previous) => ({
         ...previous,
         [item._id]: 'Enter a valid amount with up to 2 decimal places.',
@@ -169,11 +193,19 @@ export default function DepartmentQueue({
 
     try {
       setSavingAmountId(item._id);
-      setAmountErrors((previous) => ({ ...previous, [item._id]: '' }));
+      setActionError('');
+
       await onAmountDueChange(item, amountDue);
+
+      setAmountErrors((previous) => ({
+        ...previous,
+        [item._id]: '',
+      }));
     } catch (error) {
-      // Parent displays the API error message.
-      console.error('Unable to update department amount due:', error);
+      setAmountErrors((previous) => ({
+        ...previous,
+        [item._id]: error?.message || 'Unable to update amount due.',
+      }));
     } finally {
       setSavingAmountId(null);
     }
@@ -182,15 +214,13 @@ export default function DepartmentQueue({
   return (
     <>
       <Paper
+        variant="outlined"
         sx={{
-          p: { xs: 2, md: 3 },
+          p: { xs: 2, sm: 2.5, md: 3 },
           borderRadius: 2,
-          boxShadow: 'none',
-          border: '1px solid',
-          borderColor: 'divider',
+          minWidth: 0,
         }}
       >
-        {/* Header */}
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           justifyContent="space-between"
@@ -198,13 +228,12 @@ export default function DepartmentQueue({
           spacing={1.5}
           sx={{ mb: 3 }}
         >
-          <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Box sx={{ minWidth: 0 }}>
             <Typography variant="h6" fontWeight={700}>
               Department Clearance Queue
             </Typography>
-
             <Typography variant="body2" color="text.secondary">
-              Review requests assigned to your department.
+              Review clearance requests assigned to your department.
             </Typography>
           </Box>
 
@@ -212,19 +241,27 @@ export default function DepartmentQueue({
             color="warning"
             variant="outlined"
             label={`Pending: ${pendingCount}`}
-            sx={{ fontWeight: 700, ml: 'auto', flexShrink: 0 }}
+            sx={{ fontWeight: 700 }}
           />
         </Stack>
 
-        {/* Search and filter */}
+        {actionError && (
+          <Alert severity="error" sx={{ mb: 2 }} onClose={() => setActionError('')}>
+            {actionError}
+          </Alert>
+        )}
+
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2.5 }}>
           <TextField
             fullWidth
             size="small"
             label="Search"
-            placeholder="Student name, department or remark"
+            placeholder="Student name, scholar number or remark"
             value={search}
-            onChange={(event) => onSearchChange?.(event.target.value)}
+            onChange={(event) => {
+              onSearchChange?.(event.target.value);
+              if (!serverPagination) onPageChange?.(1);
+            }}
           />
 
           <TextField
@@ -232,10 +269,13 @@ export default function DepartmentQueue({
             size="small"
             label="Status"
             value={statusFilter}
-            onChange={(event) => onStatusFilterChange?.(event.target.value)}
+            onChange={(event) => {
+              onStatusFilterChange?.(event.target.value);
+              if (!serverPagination) onPageChange?.(1);
+            }}
             sx={{ minWidth: { xs: '100%', sm: 180 } }}
           >
-            {statusOptions.map((option) => (
+            {STATUS_OPTIONS.map((option) => (
               <MenuItem key={option.value} value={option.value}>
                 {option.label}
               </MenuItem>
@@ -243,21 +283,14 @@ export default function DepartmentQueue({
           </TextField>
         </Stack>
 
-        {/* Table */}
         {loading ? (
-          <Box
-            sx={{
-              display: 'flex',
-              justifyContent: 'center',
-              py: 6,
-            }}
-          >
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
             <CircularProgress />
           </Box>
         ) : visibleItems.length === 0 ? (
-          <Typography color="text.secondary" textAlign="center" sx={{ py: 5 }}>
-            No clearance requests found.
-          </Typography>
+          <Box sx={{ py: 5, textAlign: 'center' }}>
+            <Typography color="text.secondary">No clearance requests found.</Typography>
+          </Box>
         ) : (
           <>
             <TableContainer sx={{ width: '100%', overflowX: 'auto' }}>
@@ -292,14 +325,13 @@ export default function DepartmentQueue({
                 <TableBody>
                   {visibleItems.map((item) => {
                     const status = item.status || 'PENDING';
-                    const isSaving = savingStatusId === item._id;
+                    const isSavingStatus = savingStatusId === item._id;
+                    const isSavingAmount = savingAmountId === item._id;
 
                     return (
                       <TableRow key={item._id} hover>
                         <TableCell>
-                          <Typography fontWeight={600}>
-                            {item.student?.name || item.studentName || 'Student'}
-                          </Typography>
+                          <Typography fontWeight={600}>{getStudentName(item)}</Typography>
 
                           {item.student?.scholarNo && (
                             <Typography variant="caption" color="text.secondary">
@@ -329,48 +361,43 @@ export default function DepartmentQueue({
                           {item.remark || '—'}
                         </TableCell>
 
-                        <TableCell align="right" sx={{ minWidth: 245 }}>
+                        <TableCell align="center" sx={{ minWidth: 245 }}>
                           {onAmountDueChange ? (
                             <Stack
                               direction="row"
                               spacing={1}
-                              alignItems="center"
+                              alignItems="flex-start"
                               justifyContent="center"
-                              sx={{ width: '100%' }}
                             >
                               <TextField
                                 size="small"
                                 type="number"
+                                label="Amount"
                                 value={amountValues[item._id] ?? String(item.amountDue ?? 0)}
                                 onChange={(event) =>
                                   handleAmountChange(item._id, event.target.value)
                                 }
-                                disabled={savingAmountId === item._id}
+                                disabled={isSavingAmount}
                                 error={Boolean(amountErrors[item._id])}
-                                helperText={amountErrors[item._id] || undefined}
-                                inputProps={{ min: 0, step: '0.01' }}
-                                sx={{ width: 120, flexShrink: 0 }}
+                                helperText={amountErrors[item._id] || ' '}
+                                slotProps={{
+                                  htmlInput: {
+                                    min: 0,
+                                    step: '0.01',
+                                    'aria-label': 'Amount due',
+                                  },
+                                }}
+                                sx={{ width: 125 }}
                               />
+
                               <Button
                                 size="small"
                                 variant="outlined"
-                                sx={{
-                                  width: 120,
-                                  minWidth: 120,
-                                  height: 40,
-                                  px: 0.75,
-                                  py: 0,
-                                  whiteSpace: 'nowrap',
-                                  flexShrink: 0,
-                                }}
-                                onClick={() => handleUpdateAmount(item)}
-                                disabled={savingAmountId === item._id}
+                                onClick={() => handleAmountUpdate(item)}
+                                disabled={isSavingAmount}
+                                sx={{ minWidth: 88, height: 40 }}
                               >
-                                {savingAmountId === item._id ? (
-                                  <CircularProgress size={17} />
-                                ) : (
-                                  'Update'
-                                )}
+                                {isSavingAmount ? <CircularProgress size={17} /> : 'Update'}
                               </Button>
                             </Stack>
                           ) : (
@@ -385,15 +412,19 @@ export default function DepartmentQueue({
 
                         <TableCell align="center">
                           {onStatusChange ? (
-                            <Stack direction="row" spacing={1} justifyContent="center">
+                            <Stack
+                              direction={{ xs: 'column', sm: 'row' }}
+                              spacing={1}
+                              justifyContent="center"
+                            >
                               <Button
                                 size="small"
                                 variant="outlined"
                                 color="success"
-                                disabled={status === 'CLEAR' || isSaving}
-                                onClick={() => handleMarkClear(item)}
+                                disabled={status === 'CLEAR' || isSavingStatus}
+                                onClick={() => handleStatusUpdate(item, 'CLEAR', '')}
                               >
-                                {isSaving && status !== 'CLEAR' ? (
+                                {isSavingStatus && status !== 'CLEAR' ? (
                                   <CircularProgress size={17} />
                                 ) : (
                                   'Clear'
@@ -404,8 +435,8 @@ export default function DepartmentQueue({
                                 size="small"
                                 variant="outlined"
                                 color="error"
-                                disabled={status === 'NOT_CLEAR' || isSaving}
-                                onClick={() => handleOpenRemarkDialog(item)}
+                                disabled={status === 'NOT_CLEAR' || isSavingStatus}
+                                onClick={() => openRemarkDialog(item)}
                               >
                                 Not Clear
                               </Button>
@@ -437,18 +468,12 @@ export default function DepartmentQueue({
         )}
       </Paper>
 
-      {/* Not Clear Remark Dialog */}
-      <Dialog
-        open={Boolean(selectedItem)}
-        onClose={handleCloseRemarkDialog}
-        fullWidth
-        maxWidth="sm"
-      >
+      <Dialog open={Boolean(selectedItem)} onClose={closeRemarkDialog} fullWidth maxWidth="sm">
         <DialogTitle>Mark Clearance as Not Clear</DialogTitle>
 
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Enter the reason why this student&apos;s department clearance is not complete.
+            Enter the reason why this student&apos;s department clearance is incomplete.
           </Typography>
 
           <TextField
@@ -459,21 +484,18 @@ export default function DepartmentQueue({
             label="Remark"
             placeholder="Enter reason..."
             value={remark}
-            onChange={(event) => setRemark(event.target.value.slice(0, 500))}
-            helperText={`${remark.length}/500 characters`}
+            onChange={(event) => {
+              setRemark(event.target.value.slice(0, 500));
+              setStatusError('');
+            }}
+            helperText={statusError || `${remark.length}/500 characters`}
             error={Boolean(statusError)}
             disabled={Boolean(savingStatusId)}
           />
-
-          {statusError && (
-            <Alert severity="error" sx={{ mt: 2 }}>
-              {statusError}
-            </Alert>
-          )}
         </DialogContent>
 
         <DialogActions sx={{ p: 2 }}>
-          <Button onClick={handleCloseRemarkDialog} disabled={Boolean(savingStatusId)}>
+          <Button onClick={closeRemarkDialog} disabled={Boolean(savingStatusId)}>
             Cancel
           </Button>
 

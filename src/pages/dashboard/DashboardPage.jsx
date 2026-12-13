@@ -744,7 +744,8 @@ export default function DashboardPage() {
 
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          gap={1}
+          columnGap={1.5}
+          rowGap={1}
           sx={{
             position: { xs: 'static', md: 'absolute' },
             top: 0,
@@ -779,6 +780,7 @@ export default function DashboardPage() {
             endIcon={<ArrowForwardOutlined />}
             onClick={() => navigate('/handover')}
             sx={{
+              ml: { xs: 0, sm: '12px' },
               minHeight: 42,
               px: 2,
               borderRadius: '24px',

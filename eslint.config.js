@@ -7,8 +7,15 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import prettier from 'eslint-config-prettier';
 
 export default [
-  { ignores: ['node_modules/**', 'dist/**', 'coverage/**'] },
-
+  {
+    ignores: [
+      '**/node_modules/**',
+      '**/dist/**',
+      '**/coverage/**',
+      'Edu-Record-FE/**',
+      'Edu-Record-BE/**',
+    ],
+  },
   js.configs.recommended,
 
   {

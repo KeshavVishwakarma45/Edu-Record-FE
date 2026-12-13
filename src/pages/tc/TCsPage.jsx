@@ -695,8 +695,15 @@ export default function TCsPage() {
 
                 {!eligibility.eligible && eligibility.pending?.length > 0 && (
                   <Box component="ul" sx={{ mt: 1, mb: 0, pl: 2 }}>
-                    {eligibility.pending.map((item, index) => (
-                      <li key={item.departmentId || index}>
+                    {[
+                      ...new Map(
+                        eligibility.pending.map((item) => [
+                          (item.departmentName || 'Department').trim().toLowerCase(),
+                          item,
+                        ]),
+                      ).values(),
+                    ].map((item) => (
+                      <li key={item.departmentName}>
                         {item.departmentName || 'Department'} — {item.status || 'Pending'}
                       </li>
                     ))}

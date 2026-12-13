@@ -1,26 +1,24 @@
-import { api, inInstitute, unwrap, unwrapList } from './client';
+import { api, unwrap, unwrapList } from './client';
 
 export const resultsApi = {
-  // Load course, exam term and exam session options
-  options: (instituteId) => api.get('/results/options', inInstitute(instituteId)).then(unwrap),
+  // Get results using course, exam term, session or student filters.
+  // Returns { rows, total }.
+  list: (params = {}) => api.get('/results', { params }).then(unwrapList),
 
-  // Load eligible students for selected filters
-  roster: (params, instituteId) =>
-    api
-      .get('/results/roster', {
-        params,
-        ...inInstitute(instituteId),
-      })
-      .then(unwrapList),
+  // Get course-wise result summary.
+  // Returns an array containing total, pass, atkt and fail.
+  summary: (params = {}) => api.get('/results/summary', { params }).then(unwrap),
 
-  // Get an existing result register
-  getRegister: (id) => api.get(`/results/registers/${id}`).then(unwrap),
+  // Get one student's result for a particular exam.
+  getStudentResult: (studentId, params = {}) =>
+    api.get(`/results/students/${studentId}`, { params }).then(unwrap),
 
-  // Create/save a result register
-  createRegister: (data, instituteId) =>
-    api.post('/results/registers', data, inInstitute(instituteId)).then(unwrap),
+  // Get one result by ID.
+  getById: (id) => api.get(`/results/${id}`).then(unwrap),
 
-  // Update an existing result register
-  updateRegister: (id, data, instituteId) =>
-    api.patch(`/results/registers/${id}`, data, inInstitute(instituteId)).then(unwrap),
+  // Create a result for one student.
+  create: (data) => api.post('/results', data).then(unwrap),
+
+  // Update an existing result.
+  update: (id, data) => api.patch(`/results/${id}`, data).then(unwrap),
 };

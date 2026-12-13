@@ -9,6 +9,14 @@ export const tcsApi = {
   getTCData: (studentId, instituteId) =>
     api.get(`/students/${studentId}/tc-data`, inInstitute(instituteId)).then(unwrap),
 
+  listSeries: (instituteId) => api.get('/tcs/series', inInstitute(instituteId)).then(unwrap),
+
+  createSeries: (data, instituteId) =>
+    api.post('/tcs/series', data, inInstitute(instituteId)).then(unwrap),
+
+  updateSeries: (id, data, instituteId) =>
+    api.patch(`/tcs/series/${id}`, data, inInstitute(instituteId)).then(unwrap),
+
   create: (data, instituteId) => api.post('/tcs', data, inInstitute(instituteId)).then(unwrap),
 
   getById: (id, instituteId) => api.get(`/tcs/${id}`, inInstitute(instituteId)).then(unwrap),

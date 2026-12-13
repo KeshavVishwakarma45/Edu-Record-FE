@@ -160,7 +160,7 @@ export default function ReportsPage() {
     const originalDate = getDateInputValue(editing.followUpDate);
 
     const reasonChanged = reason !== originalReason;
-    const otherReasonChanged = otherReason.trim() !== originalOtherReason;
+    const otherReasonChanged = otherReason.trim() !== originalOtherReason.trim();
     const dateChanged = followUpDate !== originalDate;
 
     // At least one field must be changed
@@ -210,7 +210,15 @@ export default function ReportsPage() {
     }
 
     try {
-      await updateRequest.run(editing._id, payload);
+      const batchId = editing.inwardBatch?._id;
+      const missingId = editing._id;
+
+      if (!batchId || !missingId) {
+        notify.error('Batch ID or missing document ID is unavailable');
+        return;
+      }
+
+      await updateRequest.run(editing, payload);
 
       notify.success('Follow-up details updated successfully');
 
@@ -379,7 +387,11 @@ export default function ReportsPage() {
                   label="Specify Other Reason"
                   value={otherReason}
                   onChange={(event) => setOtherReason(event.target.value)}
-                  inputProps={{ maxLength: 250 }}
+                  slotProps={{
+                    htmlInput: {
+                      maxLength: 250,
+                    },
+                  }}
                   multiline
                   minRows={2}
                   helperText={`${otherReason.length}/250 characters`}

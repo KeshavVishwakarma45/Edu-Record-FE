@@ -12,9 +12,10 @@ import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import ApprovalOutlinedIcon from '@mui/icons-material/ApprovalOutlined';
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
+import BallotOutlinedIcon from '@mui/icons-material/BallotOutlined';
 
 import { PERMISSIONS } from '@/constants/permissions';
-import BallotOutlinedIcon from '@mui/icons-material/BallotOutlined';
+
 import DashboardPage from '@/pages/dashboard/DashboardPage';
 import CoursesPage from '@/pages/courses/CoursesPage';
 import UsersPage from '@/pages/admin/UsersPage';
@@ -110,27 +111,26 @@ export const appRoutes = [
       icon: DescriptionOutlinedIcon,
     },
   },
-
   {
     path: '/tc/approvals',
     element: <ApprovalsPage />,
+    permission: PERMISSIONS.TC_APPROVE,
     menu: {
       label: 'Approvals',
       icon: ApprovalOutlinedIcon,
       admin: false,
     },
   },
-
   {
     path: '/tc/applications/new',
     element: <NewTCApplicationPage />,
+    permission: PERMISSIONS.TC_APPLY,
     menu: {
       label: 'Applications',
       icon: DescriptionOutlinedIcon,
       admin: false,
     },
   },
-
   {
     path: '/reports',
     element: <ReportsPage />,
@@ -140,17 +140,15 @@ export const appRoutes = [
       icon: AssessmentOutlinedIcon,
     },
   },
-
   {
     path: '/results',
     element: <ResultsPage />,
-    permission: PERMISSIONS.REPORT_VIEW,
+    permission: PERMISSIONS.STUDENT_READ,
     menu: {
       label: 'Results',
       icon: BallotOutlinedIcon,
     },
   },
-
   {
     path: '/setup',
     element: <SetupPage />,
@@ -160,7 +158,6 @@ export const appRoutes = [
       admin: true,
     },
   },
-
   // Administration
   {
     path: '/admin/users',
@@ -192,7 +189,6 @@ export const appRoutes = [
       admin: true,
     },
   },
-
   {
     path: '/admin/role-setup',
     element: <RoleSetupTab />,
