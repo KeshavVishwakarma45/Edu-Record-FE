@@ -74,6 +74,7 @@ export default function NewTCApplicationPage() {
       } catch (err) {
         if (active && id === requestId.current) {
           setError(err?.message || 'Student search failed.');
+          setStudents([]);
         }
       } finally {
         if (active && id === requestId.current) {
@@ -163,7 +164,14 @@ export default function NewTCApplicationPage() {
   };
 
   return (
-    <Box sx={{ width: '100%', pb: 4 }}>
+    <Box
+      sx={{
+        width: '100%',
+        maxWidth: '100%',
+        minWidth: 0,
+        pb: 4,
+      }}
+    >
       <Typography variant="h5" fontWeight={800} mb={1}>
         New TC Application
       </Typography>
@@ -184,20 +192,35 @@ export default function NewTCApplicationPage() {
         </Alert>
       )}
 
-      <Box component="form" onSubmit={handleSubmit}>
-        <Stack spacing={2}>
-          <Card variant="outlined">
-            <CardContent>
+      <Box component="form" onSubmit={handleSubmit} noValidate sx={{ width: '100%', minWidth: 0 }}>
+        <Stack spacing={2} sx={{ width: '100%', minWidth: 0 }}>
+          {/* Student Section */}
+          <Card variant="outlined" sx={{ width: '100%', minWidth: 0 }}>
+            <CardContent sx={{ minWidth: 0 }}>
               <Typography fontWeight={700} mb={2}>
                 Student
               </Typography>
 
+              <Typography
+                variant="body2"
+                fontWeight={600}
+                sx={{
+                  mb: 1,
+                  color: 'text.primary',
+                }}
+              >
+                Search student *
+              </Typography>
+
               <Autocomplete
+                fullWidth
                 options={hasMinimumSearchLength ? students : []}
                 value={student}
                 loading={hasMinimumSearchLength && loadingStudents}
                 inputValue={search}
-                onInputChange={(_, value) => setSearch(value)}
+                onInputChange={(_, value) => {
+                  setSearch(value);
+                }}
                 onChange={(_, value) => {
                   setStudent(value);
                   setError('');
@@ -209,27 +232,52 @@ export default function NewTCApplicationPage() {
                 noOptionsText={
                   !hasMinimumSearchLength ? 'Enter at least 2 characters' : 'No students found'
                 }
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    label="Search student"
-                    placeholder="Name, scholar number or roll number"
-                    required
-                    slotProps={{
-                      input: {
-                        ...params.InputProps,
-                        endAdornment: (
-                          <>
-                            {loadingStudents && hasMinimumSearchLength ? (
-                              <CircularProgress size={18} />
-                            ) : null}
-                            {params.InputProps.endAdornment}
-                          </>
-                        ),
-                      },
-                    }}
-                  />
-                )}
+                slotProps={{
+                  popper: {
+                    sx: {
+                      zIndex: (theme) => theme.zIndex.modal + 1,
+                    },
+                  },
+                  paper: {
+                    sx: {
+                      mt: 0.5,
+                      boxShadow: 4,
+                      borderRadius: 1.5,
+                    },
+                  },
+                }}
+                sx={{
+                  width: '100%',
+                  minWidth: 0,
+                  '& .MuiAutocomplete-inputRoot': {
+                    minWidth: 0,
+                  },
+                }}
+                renderInput={(params) => {
+                  const inputProps = params.slotProps?.input ?? params.InputProps ?? {};
+
+                  return (
+                    <TextField
+                      {...params}
+                      fullWidth
+                      placeholder="Name, scholar number or roll number"
+                      slotProps={{
+                        ...params.slotProps,
+                        input: {
+                          ...inputProps,
+                          endAdornment: (
+                            <>
+                              {loadingStudents && hasMinimumSearchLength ? (
+                                <CircularProgress size={18} />
+                              ) : null}
+                              {inputProps.endAdornment}
+                            </>
+                          ),
+                        },
+                      }}
+                    />
+                  );
+                }}
               />
 
               {student && (
@@ -244,18 +292,27 @@ export default function NewTCApplicationPage() {
             </CardContent>
           </Card>
 
-          <Card variant="outlined">
-            <CardContent>
+          {/* Leaving Details */}
+          <Card variant="outlined" sx={{ width: '100%', minWidth: 0 }}>
+            <CardContent sx={{ minWidth: 0 }}>
               <Typography fontWeight={700} mb={2}>
                 Leaving Details
               </Typography>
 
               <Grid container spacing={2}>
-                <Grid size={{ xs: 12, md: 6 }}>
+                <Grid size={{ xs: 12, md: 6 }} sx={{ minWidth: 0 }}>
+                  <Typography
+                    variant="body2"
+                    fontWeight={600}
+                    sx={{ mb: 1, color: 'text.primary' }}
+                  >
+                    Last class attended *
+                  </Typography>
+
                   <TextField
                     fullWidth
                     required
-                    label="Last class attended"
+                    placeholder="Enter last class attended"
                     value={form.lastClassAttended}
                     onChange={(event) =>
                       setForm((old) => ({
@@ -271,7 +328,7 @@ export default function NewTCApplicationPage() {
                   />
                 </Grid>
 
-                <Grid size={{ xs: 12, md: 6 }}>
+                <Grid size={{ xs: 12, md: 6 }} sx={{ minWidth: 0 }}>
                   <TextField
                     fullWidth
                     select
@@ -297,85 +354,98 @@ export default function NewTCApplicationPage() {
             </CardContent>
           </Card>
 
-          <Card variant="outlined">
-            <CardContent>
+          {/* Documents Enclosed */}
+          <Card variant="outlined" sx={{ width: '100%', minWidth: 0 }}>
+            <CardContent sx={{ minWidth: 0 }}>
               <Typography fontWeight={700} mb={1}>
                 Documents Enclosed
               </Typography>
 
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={form.documentsEnclosed.tenthMarksheet}
-                    onChange={(event) => updateDocument('tenthMarksheet', event.target.checked)}
-                  />
-                }
-                label="10th marksheet"
-              />
+              <Stack spacing={0.5}>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={form.documentsEnclosed.tenthMarksheet}
+                      onChange={(event) => updateDocument('tenthMarksheet', event.target.checked)}
+                    />
+                  }
+                  label="10th marksheet"
+                />
 
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={form.documentsEnclosed.twelfthMarksheet}
-                    onChange={(event) => updateDocument('twelfthMarksheet', event.target.checked)}
-                  />
-                }
-                label="12th marksheet"
-              />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={form.documentsEnclosed.twelfthMarksheet}
+                      onChange={(event) => updateDocument('twelfthMarksheet', event.target.checked)}
+                    />
+                  }
+                  label="12th marksheet"
+                />
 
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={form.documentsEnclosed.yearSemesterMarksheets}
-                    onChange={(event) =>
-                      updateDocument('yearSemesterMarksheets', event.target.checked)
-                    }
-                  />
-                }
-                label="Year / Semester marksheets"
-              />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={form.documentsEnclosed.yearSemesterMarksheets}
+                      onChange={(event) =>
+                        updateDocument('yearSemesterMarksheets', event.target.checked)
+                      }
+                    />
+                  }
+                  label="Year / Semester marksheets"
+                />
+              </Stack>
             </CardContent>
           </Card>
 
-          <Card variant="outlined">
-            <CardContent>
+          {/* Student Declarations */}
+          <Card variant="outlined" sx={{ width: '100%', minWidth: 0 }}>
+            <CardContent sx={{ minWidth: 0 }}>
               <Typography fontWeight={700} mb={1}>
                 Student Declarations
               </Typography>
 
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={form.declarations.feesPaid}
-                    onChange={(event) => updateDeclaration('feesPaid', event.target.checked)}
-                  />
-                }
-                label="Fees paid"
-              />
+              <Stack spacing={0.5}>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={form.declarations.feesPaid}
+                      onChange={(event) => updateDeclaration('feesPaid', event.target.checked)}
+                    />
+                  }
+                  label="Fees paid"
+                />
 
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={form.declarations.duesCleared}
-                    onChange={(event) => updateDeclaration('duesCleared', event.target.checked)}
-                  />
-                }
-                label="Dues cleared"
-              />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={form.declarations.duesCleared}
+                      onChange={(event) => updateDeclaration('duesCleared', event.target.checked)}
+                    />
+                  }
+                  label="Dues cleared"
+                />
 
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={form.declarations.booksReturned}
-                    onChange={(event) => updateDeclaration('booksReturned', event.target.checked)}
-                  />
-                }
-                label="Library books returned"
-              />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={form.declarations.booksReturned}
+                      onChange={(event) => updateDeclaration('booksReturned', event.target.checked)}
+                    />
+                  }
+                  label="Library books returned"
+                />
+              </Stack>
             </CardContent>
           </Card>
 
-          <Box display="flex" justifyContent="flex-end">
+          {/* Submit Button */}
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              width: '100%',
+            }}
+          >
             <Button type="submit" variant="contained" disabled={saving || !student}>
               {saving ? (
                 <CircularProgress size={20} color="inherit" />

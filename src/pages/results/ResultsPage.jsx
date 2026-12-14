@@ -441,19 +441,21 @@ export default function ResultsPage() {
       return;
     }
 
-    const incompleteRows = students.filter((student) => !student.resultStatus);
+    // Save only students whose result status has been entered.
+    // Blank rows are allowed and do not block individual result entry.
+    const rowsToSave = students.filter((student) => Boolean(student.resultStatus));
 
-    if (incompleteRows.length > 0) {
-      setError('Please enter a result for every student.');
+    if (rowsToSave.length === 0) {
+      setError('Please enter a result for at least one student.');
       return;
     }
 
-    const invalidAtktRows = students.filter(
+    const invalidAtktRows = rowsToSave.filter(
       (student) => student.resultStatus === 'ATKT' && student.atktSubjects.length === 0,
     );
 
     if (invalidAtktRows.length > 0) {
-      setError('Please enter ATKT subjects for every ATKT student.');
+      setError('Please enter ATKT subjects for every ATKT student being saved.');
       return;
     }
 
@@ -463,8 +465,8 @@ export default function ResultsPage() {
 
     try {
       // Existing results are updated; new results are created.
-      // The backend currently uses one student result per request.
-      for (const student of students) {
+      // Students with blank result status are skipped.
+      for (const student of rowsToSave) {
         const payload = {
           resultStatus: student.resultStatus,
           atktSubjects: student.resultStatus === 'ATKT' ? student.atktSubjects : [],
@@ -484,7 +486,7 @@ export default function ResultsPage() {
         }
       }
 
-      setMessage('Results saved successfully.');
+      setMessage(`Results saved successfully for ${rowsToSave.length} student(s).`);
 
       await loadRegister();
 

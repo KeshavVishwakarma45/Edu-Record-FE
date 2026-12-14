@@ -1275,10 +1275,7 @@ export default function InwardBatchesPage() {
         <FormSelect
           name="universityId"
           label="University"
-          options={universityOptions.map((item) => ({
-            value: item._id,
-            label: item.name,
-          }))}
+          options={universityOptions}
           disabled={universityLoading}
           rules={{ required: 'Select a university' }}
         />

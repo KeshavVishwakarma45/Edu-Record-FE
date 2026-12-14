@@ -8,6 +8,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  MenuItem,
   Paper,
   Tab,
   Table,
@@ -96,20 +97,34 @@ function SeriesEditDialog({ row, onClose, onSave, saving }) {
 }
 
 function TCNumberSeriesTab() {
-  const { selectedInstitute, can } = useAuth();
+  const { selectedInstitute, can, allInstitutes, isSuperAdmin } = useAuth();
   const notify = useNotify();
 
   const instituteId = selectedInstitute?.id || selectedInstitute?._id;
 
   const [rows, setRows] = useState([]);
   const [editingRow, setEditingRow] = useState(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newSeries, setNewSeries] = useState({
+    kind: 'ref',
+    courseShortCode: '',
+    year: String(new Date().getFullYear()),
+    nextNumber: '1',
+  });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const canManage = can(PERMISSIONS.SETUP_MANAGE);
+  // TC operations are read-only for Super Admin; institute admins manage setup.
+  const canManage = can(PERMISSIONS.SETUP_MANAGE) && !isSuperAdmin;
 
   const loadSeries = useCallback(async () => {
+    if (!instituteId || allInstitutes) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError('');
 
@@ -121,7 +136,7 @@ function TCNumberSeriesTab() {
     } finally {
       setLoading(false);
     }
-  }, [instituteId]);
+  }, [allInstitutes, instituteId]);
 
   useEffect(() => {
     const timerId = window.setTimeout(() => {
@@ -132,6 +147,54 @@ function TCNumberSeriesTab() {
       window.clearTimeout(timerId);
     };
   }, [loadSeries]);
+
+  const handleCreate = async () => {
+    const nextNumber = Number(newSeries.nextNumber);
+    const year = newSeries.year.trim() === '' ? null : Number(newSeries.year);
+
+    if (!Number.isSafeInteger(nextNumber) || nextNumber < 1) {
+      notify.error('Next number must be a positive whole number.');
+      return;
+    }
+
+    if (year !== null && !Number.isInteger(year)) {
+      notify.error('Year must be a whole number or left blank.');
+      return;
+    }
+
+    if (newSeries.kind === 'ref' && !newSeries.courseShortCode.trim()) {
+      notify.error('Course short code is required for a reference series.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await tcsApi.createSeries(
+        {
+          kind: newSeries.kind,
+          ...(newSeries.kind === 'ref'
+            ? { courseShortCode: newSeries.courseShortCode.trim() }
+            : {}),
+          year,
+          nextNumber,
+        },
+        instituteId,
+      );
+      notify.success('TC number series created.');
+      setCreateOpen(false);
+      setNewSeries({
+        kind: 'ref',
+        courseShortCode: '',
+        year: String(new Date().getFullYear()),
+        nextNumber: '1',
+      });
+      await loadSeries();
+    } catch (err) {
+      notify.error(err);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleSave = async (row) => {
     if (!row?._id) {
@@ -161,6 +224,12 @@ function TCNumberSeriesTab() {
         is not configurable through the current backend API.
       </Alert>
 
+      {allInstitutes && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Select one institute from the institute switcher to view or manage its TC number series.
+        </Alert>
+      )}
+
       {error && (
         <Alert
           severity="error"
@@ -188,12 +257,24 @@ function TCNumberSeriesTab() {
         >
           <Typography fontWeight={800}>TC Number Series</Typography>
 
-          <Button size="small" onClick={loadSeries} disabled={loading}>
-            Refresh
-          </Button>
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button size="small" onClick={loadSeries} disabled={loading || allInstitutes}>
+              Refresh
+            </Button>
+            {canManage && (
+              <Button
+                size="small"
+                variant="contained"
+                onClick={() => setCreateOpen(true)}
+                disabled={allInstitutes || saving}
+              >
+                Add series
+              </Button>
+            )}
+          </Box>
         </Box>
 
-        {loading ? (
+        {allInstitutes ? null : loading ? (
           <Box
             sx={{
               display: 'flex',
@@ -248,6 +329,67 @@ function TCNumberSeriesTab() {
           </Box>
         )}
       </Paper>
+
+      <Dialog
+        open={createOpen}
+        onClose={() => !saving && setCreateOpen(false)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>Add TC Number Series</DialogTitle>
+        <DialogContent sx={{ display: 'grid', gap: 2, pt: '12px !important' }}>
+          <TextField
+            select
+            label="Series type"
+            value={newSeries.kind}
+            onChange={(event) =>
+              setNewSeries((current) => ({ ...current, kind: event.target.value }))
+            }
+            fullWidth
+          >
+            <MenuItem value="ref">Course reference</MenuItem>
+            <MenuItem value="serial">Book serial</MenuItem>
+          </TextField>
+          {newSeries.kind === 'ref' && (
+            <TextField
+              label="Course short code"
+              value={newSeries.courseShortCode}
+              onChange={(event) =>
+                setNewSeries((current) => ({ ...current, courseShortCode: event.target.value }))
+              }
+              helperText="Must exactly match an existing course short code in this institute."
+              fullWidth
+            />
+          )}
+          <TextField
+            label="Year (optional)"
+            type="number"
+            value={newSeries.year}
+            onChange={(event) =>
+              setNewSeries((current) => ({ ...current, year: event.target.value }))
+            }
+            fullWidth
+          />
+          <TextField
+            label="Next number"
+            type="number"
+            value={newSeries.nextNumber}
+            onChange={(event) =>
+              setNewSeries((current) => ({ ...current, nextNumber: event.target.value }))
+            }
+            slotProps={{ htmlInput: { min: 1, step: 1 } }}
+            fullWidth
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCreateOpen(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button variant="contained" onClick={handleCreate} disabled={saving}>
+            {saving ? 'Saving…' : 'Create'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <SeriesEditDialog
         key={editingRow?._id || 'closed'}

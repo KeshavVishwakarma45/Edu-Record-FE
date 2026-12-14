@@ -158,7 +158,6 @@ function ApplicationDetails({ application }) {
 
 function ApplicationCard({ application }) {
   const student = application.student || {};
-
   const departments = application.departmentWiseStatus || [];
 
   return (
@@ -190,7 +189,10 @@ function ApplicationCard({ application }) {
 
         <StatusChip
           status={application.overallStatus}
-          sx={{ ml: 'auto', alignSelf: { xs: 'flex-end', sm: 'auto' } }}
+          sx={{
+            ml: 'auto',
+            alignSelf: { xs: 'flex-end', sm: 'auto' },
+          }}
         />
       </Stack>
 
@@ -271,14 +273,12 @@ function ClearancePageContent() {
   const canAccountsView = can(PERMISSIONS.CLEARANCE_ACCOUNTS_VIEW);
   const canAccountsAct = can(PERMISSIONS.CLEARANCE_ACCOUNTS_ACT);
 
-  // TC Applications are visible only to TC-authorized users and Super Admin.
   const canViewApplications = isSuperAdmin || can(PERMISSIONS.TC_READ) || can(PERMISSIONS.TC_APPLY);
 
   const canViewDepartmentQueue =
     isSuperAdmin || (canViewClearance && canActClearance && !canAccountsView);
 
   const [activeTab, setActiveTab] = useState(0);
-
   const [message, setMessage] = useState(null);
 
   const [applications, setApplications] = useState([]);
@@ -424,11 +424,7 @@ function ClearancePageContent() {
   }, [canAccountsView, accountsParams]);
 
   useEffect(() => {
-    let isActive = true;
-
-    Promise.resolve().then(() => {
-      if (!isActive) return;
-
+    const timer = setTimeout(() => {
       if (visibleActiveTab === 0 && canViewApplications) {
         fetchApplications();
       } else if (visibleActiveTab === 1 && canViewDepartmentQueue) {
@@ -436,11 +432,9 @@ function ClearancePageContent() {
       } else if (visibleActiveTab === 2 && canAccountsView) {
         fetchAccountsDues();
       }
-    });
+    }, 0);
 
-    return () => {
-      isActive = false;
-    };
+    return () => clearTimeout(timer);
   }, [
     visibleActiveTab,
     canViewApplications,
@@ -557,6 +551,50 @@ function ClearancePageContent() {
     }
   };
 
+  // Accounts user can change only the clearance status from Accounts Dues.
+  const handleAccountsStatusChange = async (item, status, remark = '') => {
+    if (isSuperAdmin || !canAccountsAct) {
+      throw new Error('You do not have permission to update Accounts clearance.');
+    }
+
+    const normalizedRemark = remark.trim();
+
+    if (status === 'NOT_CLEAR' && !normalizedRemark) {
+      const error = new Error('Remark is required when marking clearance as Not Clear.');
+
+      setMessage({ type: 'error', text: error.message });
+      throw error;
+    }
+
+    try {
+      await clearanceApi.updateItem(item._id, {
+        status,
+        remark: status === 'NOT_CLEAR' ? normalizedRemark : '',
+      });
+
+      setMessage({
+        type: 'success',
+        text: `Accounts clearance marked as ${formatStatus(status)}.`,
+      });
+
+      await fetchAccountsDues();
+
+      if (canViewApplications) {
+        await fetchApplications();
+      }
+    } catch (error) {
+      setMessage({
+        type: 'error',
+        text:
+          error?.response?.data?.error?.message ||
+          error?.message ||
+          'Unable to update Accounts clearance status.',
+      });
+
+      throw error;
+    }
+  };
+
   return (
     <Box sx={{ width: '100%' }}>
       <Box sx={{ mb: 3 }}>
@@ -593,7 +631,6 @@ function ClearancePageContent() {
         </Alert>
       )}
 
-      {/* Submitted TC Applications - Read Only */}
       {visibleActiveTab === 0 && canViewApplications && (
         <Paper
           sx={{
@@ -633,7 +670,13 @@ function ClearancePageContent() {
           </Stack>
 
           {applicationsLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 5 }}>
+            <Box
+              sx={{
+                display: 'flex',
+                justifyContent: 'center',
+                py: 5,
+              }}
+            >
               <CircularProgress />
             </Box>
           ) : applications.length === 0 ? (
@@ -650,7 +693,6 @@ function ClearancePageContent() {
         </Paper>
       )}
 
-      {/* Department Queue */}
       {visibleActiveTab === 1 && canViewDepartmentQueue && (
         <DepartmentQueue
           items={queueItems}
@@ -666,7 +708,12 @@ function ClearancePageContent() {
           totalCount={queueTotal}
           search={queueParams.search}
           statusFilter={queueParams.status}
-          onPageChange={(page) => setQueueParams((previous) => ({ ...previous, page }))}
+          onPageChange={(page) =>
+            setQueueParams((previous) => ({
+              ...previous,
+              page,
+            }))
+          }
           onPageSizeChange={(limit) =>
             setQueueParams((previous) => ({
               ...previous,
@@ -697,7 +744,6 @@ function ClearancePageContent() {
         />
       )}
 
-      {/* Accounts Dues */}
       {visibleActiveTab === 2 && canAccountsView && (
         <AccountsDues
           items={accountsItems}
@@ -706,6 +752,7 @@ function ClearancePageContent() {
           totalCount={accountsTotal}
           page={accountsParams.page}
           pageSize={accountsParams.limit}
+          search={accountsParams.search}
           onSearchChange={(search) =>
             setAccountsParams((previous) => ({
               ...previous,
@@ -713,7 +760,12 @@ function ClearancePageContent() {
               page: 1,
             }))
           }
-          onPageChange={(page) => setAccountsParams((previous) => ({ ...previous, page }))}
+          onPageChange={(page) =>
+            setAccountsParams((previous) => ({
+              ...previous,
+              page,
+            }))
+          }
           onPageSizeChange={(limit) =>
             setAccountsParams((previous) => ({
               ...previous,
@@ -722,6 +774,7 @@ function ClearancePageContent() {
             }))
           }
           onUpdateDues={!isSuperAdmin && canAccountsAct ? handleAccountsDuesUpdate : undefined}
+          onStatusChange={!isSuperAdmin && canAccountsAct ? handleAccountsStatusChange : undefined}
         />
       )}
     </Box>

@@ -131,12 +131,12 @@ export default function DepartmentQueue({
         setRemark('');
       }
     } catch (error) {
-      const message = error?.message || 'Unable to update clearance status.';
+      const errorMessage = error?.message || 'Unable to update clearance status.';
 
       if (status === 'NOT_CLEAR') {
-        setStatusError(message);
+        setStatusError(errorMessage);
       } else {
-        setActionError(message);
+        setActionError(errorMessage);
       }
     } finally {
       setSavingStatusId(null);
@@ -174,6 +174,7 @@ export default function DepartmentQueue({
     if (!onAmountDueChange) return;
 
     const rawAmount = amountValues[item._id] ?? String(item.amountDue ?? 0);
+
     const trimmedAmount = String(rawAmount).trim();
     const amountDue = Number(trimmedAmount);
 
@@ -232,6 +233,7 @@ export default function DepartmentQueue({
             <Typography variant="h6" fontWeight={700}>
               Department Clearance Queue
             </Typography>
+
             <Typography variant="body2" color="text.secondary">
               Review clearance requests assigned to your department.
             </Typography>
@@ -260,7 +262,10 @@ export default function DepartmentQueue({
             value={search}
             onChange={(event) => {
               onSearchChange?.(event.target.value);
-              if (!serverPagination) onPageChange?.(1);
+
+              if (!serverPagination) {
+                onPageChange?.(1);
+              }
             }}
           />
 
@@ -271,7 +276,10 @@ export default function DepartmentQueue({
             value={statusFilter}
             onChange={(event) => {
               onStatusFilterChange?.(event.target.value);
-              if (!serverPagination) onPageChange?.(1);
+
+              if (!serverPagination) {
+                onPageChange?.(1);
+              }
             }}
             sx={{ minWidth: { xs: '100%', sm: 180 } }}
           >
@@ -284,7 +292,13 @@ export default function DepartmentQueue({
         </Stack>
 
         {loading ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'center',
+              py: 6,
+            }}
+          >
             <CircularProgress />
           </Box>
         ) : visibleItems.length === 0 ? (
@@ -297,7 +311,7 @@ export default function DepartmentQueue({
               <Table
                 size="small"
                 sx={{
-                  minWidth: 850,
+                  minWidth: 1000,
                   '& .MuiTableCell-root': {
                     px: 1.5,
                     py: 1.5,
@@ -330,19 +344,19 @@ export default function DepartmentQueue({
 
                     return (
                       <TableRow key={item._id} hover>
-                        <TableCell>
+                        <TableCell sx={{ minWidth: 160 }}>
                           <Typography fontWeight={600}>{getStudentName(item)}</Typography>
 
                           {item.student?.scholarNo && (
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography component="div" variant="caption" color="text.secondary">
                               Scholar No.: {item.student.scholarNo}
                             </Typography>
                           )}
                         </TableCell>
 
-                        <TableCell>{item.departmentName || '—'}</TableCell>
+                        <TableCell sx={{ minWidth: 130 }}>{item.departmentName || '—'}</TableCell>
 
-                        <TableCell>
+                        <TableCell sx={{ minWidth: 120 }}>
                           <Chip
                             size="small"
                             color={getStatusColor(status)}
@@ -366,8 +380,12 @@ export default function DepartmentQueue({
                             <Stack
                               direction="row"
                               spacing={1}
-                              alignItems="flex-start"
+                              alignItems="center"
                               justifyContent="center"
+                              sx={{
+                                minWidth: 225,
+                                minHeight: 56,
+                              }}
                             >
                               <TextField
                                 size="small"
@@ -379,7 +397,7 @@ export default function DepartmentQueue({
                                 }
                                 disabled={isSavingAmount}
                                 error={Boolean(amountErrors[item._id])}
-                                helperText={amountErrors[item._id] || ' '}
+                                helperText={amountErrors[item._id] || undefined}
                                 slotProps={{
                                   htmlInput: {
                                     min: 0,
@@ -387,7 +405,13 @@ export default function DepartmentQueue({
                                     'aria-label': 'Amount due',
                                   },
                                 }}
-                                sx={{ width: 125 }}
+                                sx={{
+                                  width: 125,
+                                  '& .MuiFormHelperText-root': {
+                                    minHeight: 0,
+                                    mx: 0,
+                                  },
+                                }}
                               />
 
                               <Button
@@ -395,7 +419,11 @@ export default function DepartmentQueue({
                                 variant="outlined"
                                 onClick={() => handleAmountUpdate(item)}
                                 disabled={isSavingAmount}
-                                sx={{ minWidth: 88, height: 40 }}
+                                sx={{
+                                  minWidth: 88,
+                                  height: 40,
+                                  flexShrink: 0,
+                                }}
                               >
                                 {isSavingAmount ? <CircularProgress size={17} /> : 'Update'}
                               </Button>
@@ -410,12 +438,17 @@ export default function DepartmentQueue({
                           )}
                         </TableCell>
 
-                        <TableCell align="center">
+                        <TableCell align="center" sx={{ minWidth: 190 }}>
                           {onStatusChange ? (
                             <Stack
-                              direction={{ xs: 'column', sm: 'row' }}
+                              direction="row"
                               spacing={1}
+                              alignItems="center"
                               justifyContent="center"
+                              sx={{
+                                minHeight: 56,
+                                whiteSpace: 'nowrap',
+                              }}
                             >
                               <Button
                                 size="small"
@@ -423,12 +456,12 @@ export default function DepartmentQueue({
                                 color="success"
                                 disabled={status === 'CLEAR' || isSavingStatus}
                                 onClick={() => handleStatusUpdate(item, 'CLEAR', '')}
+                                sx={{
+                                  minWidth: 72,
+                                  height: 36,
+                                }}
                               >
-                                {isSavingStatus && status !== 'CLEAR' ? (
-                                  <CircularProgress size={17} />
-                                ) : (
-                                  'Clear'
-                                )}
+                                {isSavingStatus ? <CircularProgress size={17} /> : 'Clear'}
                               </Button>
 
                               <Button
@@ -437,6 +470,10 @@ export default function DepartmentQueue({
                                 color="error"
                                 disabled={status === 'NOT_CLEAR' || isSavingStatus}
                                 onClick={() => openRemarkDialog(item)}
+                                sx={{
+                                  minWidth: 88,
+                                  height: 36,
+                                }}
                               >
                                 Not Clear
                               </Button>

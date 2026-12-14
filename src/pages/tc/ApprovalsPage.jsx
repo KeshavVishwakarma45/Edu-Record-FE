@@ -82,7 +82,6 @@ export default function ApprovalsPage() {
 
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  // Details are associated with their record ID to avoid showing stale data.
   const [detailsState, setDetailsState] = useState({
     recordId: null,
     data: null,
@@ -90,6 +89,12 @@ export default function ApprovalsPage() {
 
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [reason, setReason] = useState('');
+
+  // Template preview state
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewHtml, setPreviewHtml] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState('');
 
   const records = list.rows || [];
   const selectedRecord = records[currentIndex] || null;
@@ -102,7 +107,6 @@ export default function ApprovalsPage() {
 
   const student = detailsState.recordId === selectedRecord?._id ? detailsState.data : null;
 
-  // Load full TC details whenever the selected application changes.
   useEffect(() => {
     if (!selectedRecord?._id || !instituteId) {
       return undefined;
@@ -153,6 +157,42 @@ export default function ApprovalsPage() {
 
   const handlePrevious = () => {
     setCurrentIndex((previous) => Math.max(previous - 1, 0));
+  };
+
+  const handlePreview = async () => {
+    if (!selectedRecord?._id || !instituteId) {
+      notify.error('Please select a TC application and institute first.');
+      return;
+    }
+
+    setPreviewOpen(true);
+    setPreviewHtml('');
+    setPreviewError('');
+    setPreviewLoading(true);
+
+    try {
+      const html = await tcsApi.getPreview(selectedRecord._id, instituteId);
+
+      if (typeof html !== 'string' || !html.trim()) {
+        throw new Error('The template preview response is empty.');
+      }
+
+      setPreviewHtml(html);
+    } catch (error) {
+      setPreviewError(
+        error?.message || 'Unable to load the TC template preview. Please try again.',
+      );
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const closePreview = () => {
+    if (previewLoading) return;
+
+    setPreviewOpen(false);
+    setPreviewHtml('');
+    setPreviewError('');
   };
 
   const handleApprove = async () => {
@@ -303,7 +343,15 @@ export default function ApprovalsPage() {
               </Typography>
             </Box>
 
-            <Box display="flex" gap={1}>
+            <Box display="flex" gap={1} flexWrap="wrap">
+              <Button
+                variant="outlined"
+                onClick={handlePreview}
+                disabled={!instituteId || previewLoading}
+              >
+                Preview TC Template
+              </Button>
+
               <IconButton
                 onClick={handlePrevious}
                 disabled={currentIndex === 0}
@@ -470,6 +518,56 @@ export default function ApprovalsPage() {
           )}
         </>
       )}
+
+      {/* Read-only institute-specific HTML template preview */}
+      <Dialog open={previewOpen} onClose={closePreview} fullWidth maxWidth="xl">
+        <DialogTitle>Transfer Certificate Template Preview</DialogTitle>
+
+        <DialogContent dividers>
+          {previewLoading && (
+            <Typography color="text.secondary">Loading institute TC template...</Typography>
+          )}
+
+          {previewError && <Alert severity="error">{previewError}</Alert>}
+
+          {!previewLoading && previewHtml && (
+            <Box
+              sx={{
+                width: '100%',
+                height: {
+                  xs: '65vh',
+                  md: '78vh',
+                },
+                border: '1px solid',
+                borderColor: 'divider',
+                borderRadius: 1,
+                overflow: 'hidden',
+                bgcolor: '#fff',
+              }}
+            >
+              <iframe
+                title="TC template preview"
+                srcDoc={previewHtml}
+                sandbox=""
+                referrerPolicy="no-referrer"
+                style={{
+                  display: 'block',
+                  width: '100%',
+                  height: '100%',
+                  border: 0,
+                  background: '#fff',
+                }}
+              />
+            </Box>
+          )}
+        </DialogContent>
+
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={closePreview} disabled={previewLoading}>
+            Close Preview
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={sendBackOpen} onClose={closeSendBack} fullWidth maxWidth="sm">
         <DialogTitle>Send Back to TC Clerk</DialogTitle>

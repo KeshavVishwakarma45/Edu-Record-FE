@@ -1,7 +1,7 @@
-import { api, inInstitute, unwrap, unwrapList } from './client';
+import { api, inInstitute, unwrap } from './client';
 
 export const tcsApi = {
-  list: (params) => api.get('/tcs', { params }).then(unwrapList),
+  list: (params) => api.get('/tcs', { params }).then(unwrap),
 
   getEligibility: (studentId, instituteId) =>
     api.get(`/students/${studentId}/tc-eligibility`, inInstitute(instituteId)).then(unwrap),
@@ -20,6 +20,16 @@ export const tcsApi = {
   create: (data, instituteId) => api.post('/tcs', data, inInstitute(instituteId)).then(unwrap),
 
   getById: (id, instituteId) => api.get(`/tcs/${id}`, inInstitute(instituteId)).then(unwrap),
+
+  // Read-only HTML template preview. Does not generate the official PDF.
+  getPreview: (id, instituteId) =>
+    api
+      .get(`/tcs/${id}/preview`, {
+        ...inInstitute(instituteId),
+        responseType: 'text',
+        transformResponse: [(data) => data],
+      })
+      .then((response) => response.data),
 
   update: (id, data, instituteId) =>
     api.patch(`/tcs/${id}`, data, inInstitute(instituteId)).then(unwrap),

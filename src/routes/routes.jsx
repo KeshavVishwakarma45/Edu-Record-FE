@@ -152,6 +152,7 @@ export const appRoutes = [
   {
     path: '/setup',
     element: <SetupPage />,
+    permission: PERMISSIONS.SETUP_VIEW,
     menu: {
       label: 'Setup',
       icon: SettingsOutlinedIcon,

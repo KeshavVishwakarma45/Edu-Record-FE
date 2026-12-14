@@ -88,23 +88,42 @@ const getScholarNo = (tc) =>
   tc?.scholarNo ||
   '—';
 
-const getCourseName = (tc) =>
-  tc?.studentId?.courseId?.name ||
-  tc?.course?.name ||
-  tc?.snapshot?.course?.name ||
-  tc?.student?.course?.name ||
-  tc?.course?.courseName ||
-  tc?.courseName ||
-  (typeof tc?.course === 'string' ? tc.course : null) ||
-  '—';
+// Handles Course data from different possible API response shapes.
+const getCourseName = (tc) => {
+  const course =
+    tc?.studentId?.courseId ||
+    tc?.student?.courseId ||
+    tc?.course ||
+    tc?.snapshot?.course ||
+    tc?.snapshot?.student?.courseId;
 
-const getAcademicYear = (tc) =>
-  tc?.studentId?.academicYear ||
-  tc?.academicDetails?.academicYear ||
-  tc?.snapshot?.academicDetails?.academicYear ||
-  tc?.snapshot?.student?.academicYear ||
-  tc?.snapshot?.student?.batch ||
-  '—';
+  if (typeof course === 'string') {
+    return course;
+  }
+
+  if (course && typeof course === 'object') {
+    return course.name || course.courseName || course.shortCode || course.branch || '—';
+  }
+
+  return tc?.courseName || tc?.studentId?.courseName || tc?.student?.courseName || '—';
+};
+
+// Handles Academic Year from student, academicDetails and snapshot.
+const getAcademicYear = (tc) => {
+  const student = tc?.studentId || tc?.student || tc?.snapshot?.student || {};
+
+  const academicYear =
+    student.academicYear ??
+    tc?.academicDetails?.academicYear ??
+    tc?.snapshot?.academicDetails?.academicYear ??
+    student.batch ??
+    tc?.academicYear ??
+    tc?.batch;
+
+  return academicYear !== undefined && academicYear !== null && academicYear !== ''
+    ? academicYear
+    : '—';
+};
 
 const normalizeDetails = (result) => {
   const tc = result?.tc || result;
@@ -229,7 +248,6 @@ export default function TCsPage() {
     [students, form.studentId],
   );
 
-  // Check student TC eligibility whenever student or institute changes.
   const eligibilityKey = form.studentId && instituteId ? `${instituteId}:${form.studentId}` : '';
 
   useEffect(() => {
@@ -274,7 +292,6 @@ export default function TCsPage() {
 
   const eligibilityLoading = Boolean(eligibilityKey) && !hasCurrentEligibility;
 
-  // Revoke the previous PDF URL when it changes or the page unmounts.
   useEffect(() => {
     return () => {
       if (pdfUrl) {
