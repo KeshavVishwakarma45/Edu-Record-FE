@@ -40,6 +40,12 @@ export default function FormDialog({
       fullWidth
       maxWidth={maxWidth}
       fullScreen={isPhone}
+      PaperProps={{
+        sx: {
+          borderRadius: { xs: 0, sm: 3 },
+          overflow: 'hidden',
+        },
+      }}
     >
       <FormDialogContent
         onClose={onClose}
@@ -59,6 +65,7 @@ function FormDialogContent({
   children,
   submitLabel = 'Save',
   loading = false,
+  hasUnsavedChanges = false,
   contentSpacing,
   contentSx,
 }) {
@@ -90,6 +97,11 @@ function FormDialogContent({
 
   // Confirmation is required when at least 50% of the fields are filled.
   const hasHalfFilledForm = () => {
+    const externalChanges =
+      typeof hasUnsavedChanges === 'function' ? hasUnsavedChanges() : hasUnsavedChanges;
+
+    if (externalChanges) return true;
+
     const values = getValues();
 
     const fields = Object.keys(defaultValues ?? {}).filter((key) => key !== 'instituteId');
@@ -150,6 +162,7 @@ function FormDialogContent({
           display: 'flex',
           flexDirection: 'column',
           minHeight: 0,
+          maxHeight: '100%',
         }}
       >
         <DialogTitle
@@ -158,15 +171,35 @@ function FormDialogContent({
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 2,
-            pr: 1.5,
-            fontWeight: 700,
+            px: { xs: 2.5, sm: 3 },
+            py: 2.5,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
           }}
         >
-          <Typography component="span" variant="h6" fontWeight={700}>
+          <Typography
+            component="span"
+            sx={{
+              fontSize: 18,
+              fontWeight: 700,
+              color: 'text.primary',
+            }}
+          >
             {title}
           </Typography>
 
-          <IconButton aria-label="Close form" onClick={handleCancel} disabled={busy} size="small">
+          <IconButton
+            aria-label="Close form"
+            onClick={handleCancel}
+            disabled={busy}
+            size="small"
+            sx={{
+              color: 'text.secondary',
+              '&:hover': {
+                bgcolor: 'action.hover',
+              },
+            }}
+          >
             <CloseIcon />
           </IconButton>
         </DialogTitle>
@@ -175,12 +208,15 @@ function FormDialogContent({
           dividers
           sx={{
             position: 'relative',
+            px: { xs: 2.5, sm: 3 },
+            py: 2.5,
+            borderTop: 0,
           }}
         >
           <Stack
             spacing={contentSpacing}
             sx={{
-              pt: 1,
+              pt: 0.5,
               ...contentSx,
             }}
           >
@@ -188,8 +224,16 @@ function FormDialogContent({
           </Stack>
         </DialogContent>
 
-        <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={handleCancel} disabled={busy}>
+        <DialogActions
+          sx={{
+            px: { xs: 2.5, sm: 3 },
+            py: 2,
+            gap: 1,
+            borderTop: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
+          <Button onClick={handleCancel} disabled={busy} color="inherit">
             Cancel
           </Button>
 
@@ -212,14 +256,14 @@ function FormDialogContent({
               alignItems: 'center',
               justifyContent: 'center',
               gap: 1.5,
-              bgcolor: 'rgba(255, 255, 255, 0.78)',
-              backdropFilter: 'blur(2px)',
+              bgcolor: 'rgba(255, 255, 255, 0.82)',
+              backdropFilter: 'blur(3px)',
             }}
           >
-            <CircularProgress size={42} />
+            <CircularProgress size={38} />
 
             <Typography variant="body2" fontWeight={600} color="text.secondary">
-              Saving student, please wait...
+              Please wait...
             </Typography>
           </Box>
         )}
@@ -231,17 +275,39 @@ function FormDialogContent({
         onClose={() => setConfirmDiscard(false)}
         fullWidth
         maxWidth="xs"
+        PaperProps={{
+          sx: {
+            borderRadius: 3,
+            p: 0.5,
+          },
+        }}
       >
-        <DialogTitle>Discard entered data?</DialogTitle>
+        <DialogTitle
+          sx={{
+            px: 3,
+            pt: 2.5,
+            pb: 1,
+            fontSize: 18,
+            fontWeight: 700,
+          }}
+        >
+          Discard entered data?
+        </DialogTitle>
 
-        <DialogContent>
-          <Typography color="text.secondary">
+        <DialogContent sx={{ px: 3, py: 1.5 }}>
+          <Typography
+            sx={{
+              color: 'text.secondary',
+              fontSize: 14,
+              lineHeight: 1.7,
+            }}
+          >
             You have filled at least 50% of the form. If you cancel now, all entered data will be
             cleared. Are you sure you want to discard this form?
           </Typography>
         </DialogContent>
 
-        <DialogActions sx={{ px: 3, py: 2 }}>
+        <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
           <Button onClick={() => setConfirmDiscard(false)}>Keep Editing</Button>
 
           <Button color="error" variant="contained" onClick={handleDiscard}>

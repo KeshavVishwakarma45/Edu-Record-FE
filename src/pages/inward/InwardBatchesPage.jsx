@@ -1333,6 +1333,11 @@ export default function InwardBatchesPage() {
         open={receiveOpen}
         title={editingReceipt ? 'Edit received document' : 'Mark document received'}
         defaultValues={{}}
+        hasUnsavedChanges={() =>
+          serialNo !== (selectedStudent?.documentSerialNo || '') ||
+          almirah !== (selectedStudent?.almirah || '') ||
+          fileNo !== (selectedStudent?.fileNo || '')
+        }
         onClose={() => setReceiveOpen(false)}
         onSubmit={saveReceipt}
         submitLabel={editingReceipt ? 'Save changes' : 'Mark received'}
@@ -1371,6 +1376,19 @@ export default function InwardBatchesPage() {
           editingMissing?.edit ? 'Update missing document details' : 'Mark document as missing'
         }
         defaultValues={{}}
+        hasUnsavedChanges={() => {
+          const details = editingMissing?.edit ? (editingMissing.row?.missingDetails ?? {}) : {};
+
+          const initialFollowUpDate = details.followUpDate
+            ? String(details.followUpDate).slice(0, 10)
+            : '';
+
+          return (
+            reason !== (details.reason || '') ||
+            otherReason !== (details.otherReason || '') ||
+            followUpDate !== initialFollowUpDate
+          );
+        }}
         onClose={() => setMissingOpen(false)}
         onSubmit={saveMissing}
         submitLabel="Save reason"
@@ -1417,6 +1435,9 @@ export default function InwardBatchesPage() {
         open={Boolean(receiveOldRow)}
         title="Receive previously missing document"
         defaultValues={{}}
+        hasUnsavedChanges={() =>
+          Boolean(targetBatchId || oldSerialNo.trim() || oldAlmirah.trim() || oldFileNo.trim())
+        }
         onClose={() => setReceiveOldRow(null)}
         onSubmit={saveReceiveOld}
         submitLabel="Confirm received"

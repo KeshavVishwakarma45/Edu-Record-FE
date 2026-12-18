@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useAuth } from '@/hooks/useAuth';
 import { useNotify } from '@/hooks/useNotify';
+import PageHeader from '@/components/PageHeader';
 
 import {
   Alert,
@@ -730,31 +731,75 @@ const HandoverPageContent = () => {
                       onClick={() => handleStudentSelection(student)}
                       sx={{
                         justifyContent: 'flex-start',
+                        alignItems: 'flex-start',
                         textAlign: 'left',
                         textTransform: 'none',
                         border: '1px solid',
                         borderColor: 'divider',
-                        py: 1,
+                        height: 'auto',
+                        minHeight: 76,
+                        flexShrink: 0,
+                        whiteSpace: 'normal',
+                        px: 1.5,
+                        py: 1.25,
+                        '&:hover': {
+                          borderColor: 'primary.main',
+                          backgroundColor: 'action.hover',
+                        },
                       }}
                     >
-                      <Box sx={{ width: '100%' }}>
+                      <Box
+                        sx={{
+                          width: '100%',
+                          minWidth: 0,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'flex-start',
+                          gap: 0.35,
+                        }}
+                      >
                         <Typography
                           variant="body2"
                           fontWeight={750}
                           sx={{
+                            width: '100%',
+                            whiteSpace: 'normal',
                             overflowWrap: 'anywhere',
-                            lineHeight: 1.5,
+                            wordBreak: 'break-word',
+                            lineHeight: 1.4,
                           }}
                         >
                           {getDisplayText(student.name, 'Unnamed student')}
                         </Typography>
 
-                        <Typography variant="caption" color="text.secondary" display="block">
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{
+                            display: 'block',
+                            width: '100%',
+                            whiteSpace: 'normal',
+                            overflowWrap: 'anywhere',
+                            wordBreak: 'break-word',
+                            lineHeight: 1.5,
+                          }}
+                        >
                           Scholar No: {getDisplayText(student.scholarNo)} · Enrollment:{' '}
                           {getDisplayText(student.enrollmentNo)}
                         </Typography>
 
-                        <Typography variant="caption" color="text.secondary" display="block">
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{
+                            display: 'block',
+                            width: '100%',
+                            whiteSpace: 'normal',
+                            overflowWrap: 'anywhere',
+                            wordBreak: 'break-word',
+                            lineHeight: 1.5,
+                          }}
+                        >
                           Roll No: {getDisplayText(student.rollNo)} · Mobile:{' '}
                           {getDisplayText(student.mobile)}
                         </Typography>
@@ -1567,38 +1612,17 @@ const HandoverPageContent = () => {
   return (
     <FormProvider {...form}>
       <Box sx={{ pb: 2 }}>
-        <Stack
-          direction="row"
-          spacing={2}
-          sx={{
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            mb: 2,
-            width: '100%',
-          }}
-        >
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="h4" fontWeight={800} sx={{ fontSize: { xs: 25, md: 30 } }}>
-              Hand over documents
-            </Typography>
-
-            <Typography variant="body2" color="text.secondary">
-              {selectedStudent
-                ? `${getDisplayText(selectedStudent.name, 'Unnamed student')} · Scholar no. ${getDisplayText(selectedStudent.scholarNo)}`
-                : 'Select a student and record the document hand-over.'}
-            </Typography>
-          </Box>
-
-          <Chip
-            label={getDisplayText(selectedInstitute?.name, 'Institute')}
-            variant="outlined"
-            sx={{
-              flexShrink: 0,
-              ml: 'auto',
-              mt: 0.5,
-            }}
-          />
-        </Stack>
+        <PageHeader
+          title="Hand over documents"
+          subtitle={
+            selectedStudent
+              ? `${getDisplayText(selectedStudent.name, 'Unnamed student')} · Scholar no. ${getDisplayText(selectedStudent.scholarNo)}`
+              : 'Select a student and record the document hand-over.'
+          }
+          actions={
+            <Chip label={getDisplayText(selectedInstitute?.name, 'Institute')} variant="outlined" />
+          }
+        />
 
         <Paper sx={{ mb: 2, borderRadius: 2 }}>
           <Tabs

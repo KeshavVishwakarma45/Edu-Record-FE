@@ -18,6 +18,7 @@ import {
 
 import { studentsApi } from '@/api/students';
 import { clearanceApi } from '@/api/clearance';
+import PageHeader from '@/components/PageHeader';
 
 const initialForm = {
   lastClassAttended: '',
@@ -172,13 +173,11 @@ export default function NewTCApplicationPage() {
         pb: 4,
       }}
     >
-      <Typography variant="h5" fontWeight={800} mb={1}>
-        New TC Application
-      </Typography>
-
-      <Typography color="text.secondary" mb={3}>
-        Select a student and submit the application for department clearance.
-      </Typography>
+      <PageHeader
+        title="New TC Application"
+        subtitle="Select a student and submit the application for department clearance."
+        backTo="/tc"
+      />
 
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>

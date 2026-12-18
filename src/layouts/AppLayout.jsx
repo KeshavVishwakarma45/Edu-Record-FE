@@ -29,13 +29,8 @@ import GlobalStudentSearch from './GlobalStudentSearch';
 import UserMenu from './UserMenu';
 
 const DRAWER_WIDTH = 238;
-
-// Main top header height
 const HEADER_HEIGHT = 64;
-
-// Sidebar brand height remains unchanged
 const BRAND_HEIGHT = 52;
-
 const MOBILE_HEADER_HEIGHT = 100;
 
 export default function AppLayout() {
@@ -49,9 +44,7 @@ export default function AppLayout() {
   const { pathname } = useLocation();
 
   const visible = appRoutes.filter((route) => route.menu && canOpen(route, auth));
-
   const mainItems = visible.filter((route) => !route.menu.admin);
-
   const adminItems = visible.filter((route) => route.menu.admin);
 
   const isActive = (path) => pathname === path || (path !== '/' && pathname.startsWith(`${path}/`));
@@ -70,28 +63,33 @@ export default function AppLayout() {
           mx: 1.25,
           mb: 0.5,
           minHeight: 42,
-          borderRadius: 2,
+          px: 1.5,
+          borderRadius: '10px',
+          color: 'text.secondary',
+          transition: 'background-color 150ms ease, color 150ms ease',
 
           '& .MuiListItemIcon-root': {
-            minWidth: 30,
-            color: 'text.primary',
+            minWidth: 34,
+            color: 'inherit',
+            transition: 'color 150ms ease',
           },
 
           '& .MuiListItemText-primary': {
-            fontSize: 14,
-            fontWeight: 550,
+            fontSize: 13.5,
+            fontWeight: 500,
+            lineHeight: 1.4,
           },
 
           '&.Mui-selected': {
-            bgcolor: '#EEF1FF',
-            color: '#2449B8',
+            bgcolor: 'secondary.light',
+            color: 'primary.main',
 
             '&:hover': {
-              bgcolor: '#E5EAFE',
+              bgcolor: 'secondary.light',
             },
 
             '& .MuiListItemIcon-root': {
-              color: '#2449B8',
+              color: 'primary.main',
             },
 
             '& .MuiListItemText-primary': {
@@ -100,7 +98,8 @@ export default function AppLayout() {
           },
 
           '&:hover': {
-            bgcolor: '#F5F6FA',
+            bgcolor: 'action.hover',
+            color: 'text.primary',
           },
         }}
       >
@@ -122,8 +121,12 @@ export default function AppLayout() {
             variant="outlined"
             sx={{
               ml: 0.5,
-              height: 19,
+              height: 20,
+              borderRadius: '999px',
               fontSize: 10,
+              fontWeight: 600,
+              color: 'text.secondary',
+              borderColor: 'divider',
               flexShrink: 0,
             }}
           />
@@ -138,7 +141,7 @@ export default function AppLayout() {
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        bgcolor: '#FFFFFF',
+        bgcolor: 'background.paper',
       }}
     >
       {/* Brand */}
@@ -159,11 +162,11 @@ export default function AppLayout() {
           sx={{
             width: 32,
             height: 32,
-            bgcolor: '#2449B8',
+            bgcolor: 'primary.main',
             color: '#FFFFFF',
             fontWeight: 800,
             fontSize: 17,
-            borderRadius: 1.5,
+            borderRadius: '10px',
           }}
         >
           E
@@ -172,9 +175,9 @@ export default function AppLayout() {
         <Typography
           sx={{
             fontSize: 18,
-            fontWeight: 800,
-            color: '#111827',
-            letterSpacing: -0.4,
+            fontWeight: 700,
+            color: 'text.primary',
+            letterSpacing: '-0.4px',
           }}
         >
           EduRecords
@@ -191,7 +194,7 @@ export default function AppLayout() {
             width: 5,
           },
           '&::-webkit-scrollbar-thumb': {
-            bgcolor: '#D5D9E2',
+            bgcolor: 'divider',
             borderRadius: 5,
           },
         }}
@@ -204,11 +207,11 @@ export default function AppLayout() {
               <ListSubheader
                 sx={{
                   bgcolor: 'transparent',
-                  color: '#626B7A',
-                  fontSize: 11,
-                  fontWeight: 800,
+                  color: 'text.secondary',
+                  fontSize: 10.5,
+                  fontWeight: 700,
                   lineHeight: '36px',
-                  letterSpacing: 0.5,
+                  letterSpacing: '0.8px',
                   mt: 1.5,
                   px: 2,
                 }}
@@ -228,7 +231,7 @@ export default function AppLayout() {
     <Box
       sx={{
         minHeight: '100vh',
-        bgcolor: '#FFFAF4',
+        bgcolor: 'background.default',
       }}
     >
       {/* Header */}
@@ -246,8 +249,8 @@ export default function AppLayout() {
             md: `calc(100% - ${DRAWER_WIDTH}px)`,
           },
           zIndex: theme.zIndex.appBar,
-          bgcolor: '#FFFFFF',
-          color: '#111827',
+          bgcolor: 'background.paper',
+          color: 'text.primary',
           borderBottom: 1,
           borderColor: 'divider',
         }}
@@ -266,7 +269,6 @@ export default function AppLayout() {
               md: 2,
             },
 
-            // Three-column layout matching Dashboard header
             ...(isLargeScreen && {
               display: 'grid',
               gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) auto',
@@ -282,6 +284,8 @@ export default function AppLayout() {
               onClick={() => setDrawerOpen(true)}
               sx={{
                 flexShrink: 0,
+                color: 'text.primary',
+                borderRadius: '10px',
               }}
             >
               <MenuIcon />
@@ -374,7 +378,7 @@ export default function AppLayout() {
             '& .MuiDrawer-paper': {
               width: DRAWER_WIDTH,
               boxSizing: 'border-box',
-              bgcolor: '#FFFFFF',
+              bgcolor: 'background.paper',
               borderRight: 1,
               borderColor: 'divider',
               overflowX: 'hidden',
@@ -410,17 +414,22 @@ export default function AppLayout() {
           },
           minHeight: '100vh',
           minWidth: 0,
-          bgcolor: '#FFFAF4',
+          bgcolor: 'background.default',
         }}
       >
         <Box
           sx={{
             width: '100%',
-            maxWidth: 1600,
+            maxWidth: 1680,
             mx: 'auto',
-            p: {
+            px: {
               xs: 2,
-              sm: 2.5,
+              sm: 3,
+              lg: 4,
+            },
+            py: {
+              xs: 2.5,
+              sm: 3,
               lg: 3.5,
             },
           }}

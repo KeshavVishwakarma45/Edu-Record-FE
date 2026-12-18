@@ -24,7 +24,6 @@ import {
 } from '@mui/material';
 
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
-
 import PageHeader from '@/components/PageHeader';
 
 import { coursesApi } from '@/api/courses';
@@ -47,10 +46,10 @@ const RESULT_STATUSES = [
 ];
 
 const SUMMARY_ITEMS = [
-  { key: 'total', label: 'Total' },
-  { key: 'pass', label: 'Pass' },
-  { key: 'atkt', label: 'ATKT' },
-  { key: 'fail', label: 'Fail' },
+  { key: 'total', label: 'Total Students', color: 'text.primary' },
+  { key: 'pass', label: 'Passed', color: 'success.main' },
+  { key: 'atkt', label: 'ATKT', color: 'warning.dark' },
+  { key: 'fail', label: 'Failed', color: 'error.main' },
 ];
 
 const EMPTY_SUMMARY = {
@@ -96,7 +95,6 @@ const getEntityId = (value) => {
   return value || '';
 };
 
-// Backend maximum list limit is 100.
 async function loadAllPages(apiFunction, filters = {}) {
   const limit = 100;
   let page = 1;
@@ -123,15 +121,26 @@ async function loadAllPages(apiFunction, filters = {}) {
       throw new Error('Invalid pagination information received from the server.');
     }
 
-    if (rows.length === 0) {
-      break;
-    }
+    if (rows.length === 0) break;
 
     page += 1;
   } while (allRows.length < total);
 
   return allRows;
 }
+
+const sectionCardSx = {
+  borderRadius: 3,
+  borderColor: 'divider',
+  boxShadow: 'none',
+};
+
+const fieldLabelSx = {
+  mb: 0.8,
+  fontSize: 13,
+  fontWeight: 600,
+  color: 'text.primary',
+};
 
 export default function ResultsPage() {
   const notify = useNotify();
@@ -141,7 +150,6 @@ export default function ResultsPage() {
   const allInstitutes = instituteId === ALL_INSTITUTES;
 
   const canReadResults = can(PERMISSIONS.STUDENT_READ) && can(PERMISSIONS.INWARD_READ);
-
   const canWriteResults = can(PERMISSIONS.STUDENT_WRITE) && can(PERMISSIONS.INWARD_MANAGE);
 
   const [courses, setCourses] = useState([]);
@@ -166,7 +174,6 @@ export default function ResultsPage() {
 
   const [bulkStatus, setBulkStatus] = useState('Pass');
 
-  // Prevent an older request from overwriting newer filter results.
   const loadRequestId = useRef(0);
 
   const selectedCourse = useMemo(
@@ -176,7 +183,6 @@ export default function ResultsPage() {
 
   const availableTerms = selectedCourse?.examTerms ?? [];
 
-  // Load courses for the selected institute.
   useEffect(() => {
     let active = true;
 
@@ -220,12 +226,9 @@ export default function ResultsPage() {
         });
       } catch (requestError) {
         if (!active) return;
-
         setCoursesError(requestError.message || 'Unable to load courses.');
       } finally {
-        if (active) {
-          setCoursesLoading(false);
-        }
+        if (active) setCoursesLoading(false);
       }
     }
 
@@ -236,7 +239,6 @@ export default function ResultsPage() {
     };
   }, [instituteId, allInstitutes, canReadResults]);
 
-  // Load students, existing results and summary for the selected exam.
   const loadRegister = useCallback(async () => {
     const requestId = ++loadRequestId.current;
 
@@ -271,12 +273,10 @@ export default function ResultsPage() {
           courseId: filters.courseId,
           sort: 'name',
         }),
-
         loadAllPages(resultsApi.list, {
           ...query,
           sort: '-resultDate',
         }),
-
         resultsApi.summary(query),
       ]);
 
@@ -327,7 +327,6 @@ export default function ResultsPage() {
 
       setStudents([]);
       setSummary(EMPTY_SUMMARY);
-
       setError(requestError.message || 'Unable to load result register.');
     } finally {
       if (requestId === loadRequestId.current) {
@@ -343,7 +342,6 @@ export default function ResultsPage() {
     filters.session,
   ]);
 
-  // Defer loading until after the effect has completed.
   useEffect(() => {
     const timerId = window.setTimeout(() => {
       void loadRegister();
@@ -357,7 +355,6 @@ export default function ResultsPage() {
 
   const handleCourseChange = (event) => {
     const courseId = event.target.value;
-
     const course = courses.find((item) => item._id === courseId);
 
     setFilters((previous) => ({
@@ -441,8 +438,6 @@ export default function ResultsPage() {
       return;
     }
 
-    // Save only students whose result status has been entered.
-    // Blank rows are allowed and do not block individual result entry.
     const rowsToSave = students.filter((student) => Boolean(student.resultStatus));
 
     if (rowsToSave.length === 0) {
@@ -464,8 +459,6 @@ export default function ResultsPage() {
     setMessage('');
 
     try {
-      // Existing results are updated; new results are created.
-      // Students with blank result status are skipped.
       for (const student of rowsToSave) {
         const payload = {
           resultStatus: student.resultStatus,
@@ -489,11 +482,9 @@ export default function ResultsPage() {
       setMessage(`Results saved successfully for ${rowsToSave.length} student(s).`);
 
       await loadRegister();
-
       notify.success('Results saved successfully.');
     } catch (requestError) {
       const errorMessage = requestError.message || 'Unable to save results. Please try again.';
-
       setError(errorMessage);
       notify.error(errorMessage);
     } finally {
@@ -505,7 +496,6 @@ export default function ResultsPage() {
     return (
       <Box>
         <PageHeader title="Results" />
-
         <Alert severity="warning">
           Results viewing requires both Student Read and Inward Read permissions. Please contact
           your administrator.
@@ -518,7 +508,6 @@ export default function ResultsPage() {
     return (
       <Box>
         <PageHeader title="Results" />
-
         <Alert severity="info">
           Please select one actual institute from the institute switcher before opening Results.
           Result creation and updates require a single institute.
@@ -528,96 +517,94 @@ export default function ResultsPage() {
   }
 
   return (
-    <Box>
+    <Box sx={{ width: '100%' }}>
       <PageHeader
         title="Results"
-        subtitle="Enter one exam at a time. Existing results are loaded from the server."
+        subtitle="Manage examination results, review student performance and update result statuses."
       />
 
-      <Stack spacing={2}>
-        <Card variant="outlined">
-          <CardContent>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                <Typography variant="subtitle2" fontWeight={600} mb={0.7}>
-                  Course
+      <Stack spacing={2.5}>
+        {/* Exam filters */}
+        <Card variant="outlined" sx={sectionCardSx}>
+          <CardContent sx={{ p: { xs: 2, sm: 2.5 }, '&:last-child': { pb: 2.5 } }}>
+            <Stack spacing={2}>
+              <Box>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  Examination details
                 </Typography>
-
-                <FormControl fullWidth size="small">
-                  <Select
-                    value={filters.courseId}
-                    onChange={handleCourseChange}
-                    displayEmpty
-                    disabled={coursesLoading || courses.length === 0}
-                  >
-                    <MenuItem value="">Select course</MenuItem>
-
-                    {courses.map((course) => (
-                      <MenuItem key={course._id} value={course._id}>
-                        {course.name}
-                        {course.branch ? ` - ${course.branch}` : ''}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                <Typography variant="subtitle2" fontWeight={600} mb={0.7}>
-                  Exam term
+                <Typography variant="body2" color="text.secondary">
+                  Select the course and examination session to load its result register.
                 </Typography>
+              </Box>
 
-                <FormControl fullWidth size="small">
-                  <Select
-                    value={filters.examTerm}
-                    onChange={(event) => handleFilterChange('examTerm', event.target.value)}
-                    displayEmpty
-                    disabled={!availableTerms.length}
-                  >
-                    <MenuItem value="">Select exam term</MenuItem>
+              <Grid container spacing={2}>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <Typography sx={fieldLabelSx}>Course</Typography>
+                  <FormControl fullWidth size="small">
+                    <Select
+                      value={filters.courseId}
+                      onChange={handleCourseChange}
+                      displayEmpty
+                      disabled={coursesLoading || courses.length === 0}
+                    >
+                      <MenuItem value="">Select course</MenuItem>
+                      {courses.map((course) => (
+                        <MenuItem key={course._id} value={course._id}>
+                          {course.name}
+                          {course.branch ? ` - ${course.branch}` : ''}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                </Grid>
 
-                    {availableTerms.map((term) => (
-                      <MenuItem key={term} value={term}>
-                        {term}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <Typography sx={fieldLabelSx}>Exam term</Typography>
+                  <FormControl fullWidth size="small">
+                    <Select
+                      value={filters.examTerm}
+                      onChange={(event) => handleFilterChange('examTerm', event.target.value)}
+                      displayEmpty
+                      disabled={!availableTerms.length}
+                    >
+                      <MenuItem value="">Select exam term</MenuItem>
+                      {availableTerms.map((term) => (
+                        <MenuItem key={term} value={term}>
+                          {term}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                </Grid>
+
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <Typography sx={fieldLabelSx}>Exam session</Typography>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    value={filters.session}
+                    placeholder="Example: Jun 2026"
+                    onChange={(event) => handleFilterChange('session', event.target.value)}
+                  />
+                </Grid>
+
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <Typography sx={fieldLabelSx}>Result date</Typography>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    type="date"
+                    value={filters.resultDate}
+                    onChange={(event) => handleFilterChange('resultDate', event.target.value)}
+                    slotProps={{
+                      htmlInput: {
+                        max: getToday(),
+                      },
+                    }}
+                  />
+                </Grid>
               </Grid>
-
-              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                <Typography variant="subtitle2" fontWeight={600} mb={0.7}>
-                  Exam session
-                </Typography>
-
-                <TextField
-                  fullWidth
-                  size="small"
-                  value={filters.session}
-                  placeholder="Example: Jun 2026"
-                  onChange={(event) => handleFilterChange('session', event.target.value)}
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                <Typography variant="subtitle2" fontWeight={600} mb={0.7}>
-                  Result date
-                </Typography>
-
-                <TextField
-                  fullWidth
-                  size="small"
-                  type="date"
-                  value={filters.resultDate}
-                  onChange={(event) => handleFilterChange('resultDate', event.target.value)}
-                  slotProps={{
-                    htmlInput: {
-                      max: getToday(),
-                    },
-                  }}
-                />
-              </Grid>
-            </Grid>
+            </Stack>
           </CardContent>
         </Card>
 
@@ -652,29 +639,34 @@ export default function ResultsPage() {
           <Alert severity="info">No courses found for this institute.</Alert>
         )}
 
+        {/* Summary cards */}
         <Grid container spacing={2}>
           {SUMMARY_ITEMS.map((item) => (
             <Grid key={item.key} size={{ xs: 6, sm: 3 }}>
-              <Card variant="outlined" sx={{ height: '100%' }}>
-                <CardContent sx={{ p: 2 }}>
+              <Card
+                variant="outlined"
+                sx={{
+                  ...sectionCardSx,
+                  height: '100%',
+                }}
+              >
+                <CardContent
+                  sx={{
+                    minHeight: 112,
+                    p: 2.25,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    '&:last-child': { pb: 2.25 },
+                  }}
+                >
                   <Typography variant="body2" color="text.secondary" fontWeight={600}>
                     {item.label}
                   </Typography>
-
                   <Typography
                     variant="h4"
                     fontWeight={700}
-                    sx={{
-                      mt: 0.5,
-                      color:
-                        item.key === 'pass'
-                          ? 'success.main'
-                          : item.key === 'atkt'
-                            ? 'warning.dark'
-                            : item.key === 'fail'
-                              ? 'error.main'
-                              : 'text.primary',
-                    }}
+                    sx={{ color: item.color, lineHeight: 1.2 }}
                   >
                     {summary[item.key]}
                   </Typography>
@@ -684,214 +676,364 @@ export default function ResultsPage() {
           ))}
         </Grid>
 
-        <Card variant="outlined">
+        {/* Result register */}
+        <Card variant="outlined" sx={sectionCardSx}>
           <CardContent sx={{ p: 0 }}>
-            <Stack
-              direction={{ xs: 'column', sm: 'row' }}
-              alignItems={{ xs: 'stretch', sm: 'center' }}
-              spacing={1}
+            {/* Register heading */}
+            <Box
               sx={{
-                p: 2,
+                px: { xs: 2, sm: 2.5 },
+                py: 2,
                 borderBottom: 1,
                 borderColor: 'divider',
               }}
             >
-              <Typography variant="body2" fontWeight={600}>
-                Set all empty rows to
+              <Typography variant="subtitle1" fontWeight={700}>
+                Result register
               </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Enter the result status for each student. Existing results can be updated.
+              </Typography>
+            </Box>
 
-              <FormControl size="small" sx={{ minWidth: 150 }}>
-                <Select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value)}>
-                  {RESULT_STATUSES.map((status) => (
-                    <MenuItem key={status.value} value={status.value}>
-                      {status.label}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-
-              <Button
-                variant="outlined"
-                color="inherit"
-                onClick={handleBulkApply}
-                disabled={loading || saving || students.length === 0}
+            {/* Bulk actions */}
+            <Box
+              sx={{
+                px: { xs: 2, sm: 2.5 },
+                py: 1.75,
+                bgcolor: 'action.hover',
+                borderBottom: 1,
+                borderColor: 'divider',
+                display: 'flex',
+                justifyContent: 'flex-end',
+              }}
+            >
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                alignItems={{ xs: 'stretch', sm: 'center' }}
+                spacing={1.5}
+                sx={{ width: { xs: '100%', sm: 'auto' } }}
               >
-                Apply
-              </Button>
+                <Typography
+                  variant="body2"
+                  fontWeight={600}
+                  sx={{
+                    whiteSpace: 'nowrap',
+                    display: 'flex',
+                    alignItems: 'center',
+                    minHeight: 40,
+                    lineHeight: 1,
+                  }}
+                >
+                  Set all empty rows to
+                </Typography>
 
-              <Box sx={{ flex: 1 }} />
+                <FormControl
+                  size="small"
+                  sx={{
+                    width: { xs: '100%', sm: 180 },
+                    '& .MuiOutlinedInput-root': {
+                      height: 40,
+                      borderRadius: 2,
+                      bgcolor: 'background.paper',
+                    },
+                  }}
+                >
+                  <Select
+                    value={bulkStatus}
+                    onChange={(event) => setBulkStatus(event.target.value)}
+                  >
+                    {RESULT_STATUSES.map((status) => (
+                      <MenuItem key={status.value} value={status.value}>
+                        {status.label}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
 
-              {loading && <CircularProgress size={22} />}
-            </Stack>
+                <Button
+                  variant="outlined"
+                  onClick={handleBulkApply}
+                  disabled={loading || saving || students.length === 0}
+                  sx={{
+                    minWidth: 100,
+                    height: 40,
+                    flexShrink: 0,
+                  }}
+                >
+                  Apply
+                </Button>
+
+                {loading && <CircularProgress size={22} />}
+              </Stack>
+            </Box>
 
             {error && (
-              <Alert severity="error" onClose={() => setError('')}>
+              <Alert severity="error" onClose={() => setError('')} sx={{ m: 2 }}>
                 {error}
               </Alert>
             )}
 
             {message && (
-              <Alert severity="success" onClose={() => setMessage('')}>
+              <Alert severity="success" onClose={() => setMessage('')} sx={{ m: 2 }}>
                 {message}
               </Alert>
             )}
 
+            {/* Table */}
             <TableContainer sx={{ overflowX: 'auto' }}>
-              <Table size="small" sx={{ minWidth: 850 }}>
+              <Table
+                sx={{
+                  minWidth: 900,
+                  '& .MuiTableCell-root': {
+                    px: 2,
+                    py: 1.75,
+                    verticalAlign: 'middle',
+                    borderColor: 'divider',
+                  },
+                }}
+              >
                 <TableHead>
-                  <TableRow sx={{ bgcolor: 'action.hover' }}>
-                    <TableCell sx={{ fontWeight: 700 }}>ROLL NO.</TableCell>
-
-                    <TableCell sx={{ fontWeight: 700 }}>STUDENT</TableCell>
-
-                    <TableCell sx={{ fontWeight: 700, minWidth: 170 }}>RESULT</TableCell>
-
-                    <TableCell sx={{ fontWeight: 700, minWidth: 280 }}>ATKT SUBJECTS</TableCell>
+                  <TableRow
+                    sx={{
+                      bgcolor: 'action.hover',
+                      '& .MuiTableCell-root': {
+                        py: 1.5,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: 'text.secondary',
+                        letterSpacing: 0.5,
+                        whiteSpace: 'nowrap',
+                      },
+                    }}
+                  >
+                    <TableCell sx={{ width: 130 }}>ROLL NUMBER</TableCell>
+                    <TableCell sx={{ minWidth: 210 }}>STUDENT</TableCell>
+                    <TableCell sx={{ width: 210 }}>RESULT STATUS</TableCell>
+                    <TableCell sx={{ minWidth: 300 }}>ATKT SUBJECTS</TableCell>
                   </TableRow>
                 </TableHead>
 
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={4} align="center" sx={{ py: 5 }}>
-                        <CircularProgress size={26} />
-                        <Typography variant="body2" color="text.secondary" mt={1}>
-                          Loading students and results...
-                        </Typography>
+                      <TableCell colSpan={4} align="center" sx={{ py: 6 }}>
+                        <Stack alignItems="center" spacing={1}>
+                          <CircularProgress size={28} />
+                          <Typography variant="body2" color="text.secondary">
+                            Loading students and results...
+                          </Typography>
+                        </Stack>
                       </TableCell>
                     </TableRow>
                   ) : error && students.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={4} align="center" sx={{ py: 5 }}>
-                        Unable to load the result register.
-                        <Box mt={1}>
-                          <Button onClick={loadRegister}>Retry</Button>
-                        </Box>
+                        <Typography variant="body2" color="text.secondary">
+                          Unable to load the result register.
+                        </Typography>
+                        <Button onClick={loadRegister} sx={{ mt: 1 }}>
+                          Retry
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ) : students.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={4} align="center" sx={{ py: 5 }}>
-                        No students found for this course.
+                      <TableCell colSpan={4} align="center" sx={{ py: 6 }}>
+                        <Typography variant="body2" fontWeight={600}>
+                          No students found
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          No students are available for the selected course.
+                        </Typography>
                       </TableCell>
                     </TableRow>
                   ) : (
-                    students.map((student) => (
-                      <TableRow key={student.id} hover>
-                        <TableCell>
-                          <Typography variant="body2" fontWeight={600}>
-                            {student.rollNumber}
-                          </Typography>
-                        </TableCell>
+                    students.map((student) => {
+                      return (
+                        <TableRow
+                          key={student.id}
+                          hover
+                          sx={{
+                            '&:last-child td': { borderBottom: 0 },
+                          }}
+                        >
+                          <TableCell>
+                            <Typography variant="body2" fontWeight={600}>
+                              {student.rollNumber}
+                            </Typography>
+                          </TableCell>
 
-                        <TableCell>
-                          <Typography variant="body2">{student.name}</Typography>
+                          <TableCell>
+                            <Stack spacing={0.75} alignItems="flex-start">
+                              <Typography variant="body2" fontWeight={600}>
+                                {student.name}
+                              </Typography>
 
-                          {student.resultId && (
-                            <Chip
+                              {student.resultId && (
+                                <Chip
+                                  size="small"
+                                  label="Existing result"
+                                  variant="outlined"
+                                  color="info"
+                                  sx={{
+                                    height: 18,
+                                    width: 'fit-content',
+                                    fontSize: 10,
+                                    fontWeight: 600,
+                                    '& .MuiChip-label': {
+                                      px: 0.75,
+                                      lineHeight: 1,
+                                    },
+                                  }}
+                                />
+                              )}
+                            </Stack>
+                          </TableCell>
+
+                          <TableCell>
+                            <FormControl
+                              fullWidth
                               size="small"
-                              label="Existing result"
-                              variant="outlined"
-                              sx={{ mt: 0.5 }}
-                            />
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          <FormControl fullWidth size="small">
-                            <Select
-                              displayEmpty
-                              value={student.resultStatus}
-                              disabled={saving}
-                              onChange={(event) =>
-                                handleStudentChange(student.id, 'resultStatus', event.target.value)
-                              }
-                              renderValue={(value) => {
-                                const status = RESULT_STATUSES.find((item) => item.value === value);
-
-                                if (!status) return 'Select result';
-
-                                return (
-                                  <Chip
-                                    size="small"
-                                    color={getStatusColor(value)}
-                                    label={status.label}
-                                    variant="outlined"
-                                  />
-                                );
+                              sx={{
+                                '& .MuiSelect-select': {
+                                  minHeight: '40px !important',
+                                  boxSizing: 'border-box',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  py: '4px !important',
+                                },
                               }}
                             >
-                              <MenuItem value="">Select result</MenuItem>
+                              <Select
+                                displayEmpty
+                                value={student.resultStatus}
+                                disabled={saving}
+                                onChange={(event) =>
+                                  handleStudentChange(
+                                    student.id,
+                                    'resultStatus',
+                                    event.target.value,
+                                  )
+                                }
+                                renderValue={(value) => {
+                                  const selectedStatus = RESULT_STATUSES.find(
+                                    (item) => item.value === value,
+                                  );
 
-                              {RESULT_STATUSES.map((status) => (
-                                <MenuItem key={status.value} value={status.value}>
-                                  {status.label}
-                                </MenuItem>
-                              ))}
-                            </Select>
-                          </FormControl>
-                        </TableCell>
+                                  if (!selectedStatus) {
+                                    return (
+                                      <Typography variant="body2" color="text.secondary">
+                                        Select result
+                                      </Typography>
+                                    );
+                                  }
 
-                        <TableCell>
-                          <TextField
-                            fullWidth
-                            size="small"
-                            disabled={student.resultStatus !== 'ATKT' || saving}
-                            value={student.atktSubjects.join(', ')}
-                            placeholder="Enter subjects separated by commas"
-                            onChange={(event) =>
-                              handleStudentChange(
-                                student.id,
-                                'atktSubjects',
-                                event.target.value
-                                  .split(',')
-                                  .map((subject) => subject.trim())
-                                  .filter(Boolean),
-                              )
-                            }
-                            helperText={
-                              student.resultStatus === 'ATKT'
-                                ? 'Example: Mathematics, Programming in C'
-                                : 'Only required for ATKT'
-                            }
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))
+                                  return (
+                                    <Chip
+                                      size="small"
+                                      color={getStatusColor(value)}
+                                      label={selectedStatus.label}
+                                      variant="outlined"
+                                      sx={{
+                                        height: 26,
+                                        minWidth: 76,
+                                        fontWeight: 600,
+                                        '& .MuiChip-label': {
+                                          px: 1.25,
+                                        },
+                                      }}
+                                    />
+                                  );
+                                }}
+                              >
+                                <MenuItem value="">Select result</MenuItem>
+                                {RESULT_STATUSES.map((item) => (
+                                  <MenuItem key={item.value} value={item.value}>
+                                    {item.label}
+                                  </MenuItem>
+                                ))}
+                              </Select>
+                            </FormControl>
+                          </TableCell>
+
+                          <TableCell>
+                            <TextField
+                              fullWidth
+                              size="small"
+                              disabled={student.resultStatus !== 'ATKT' || saving}
+                              value={student.atktSubjects.join(', ')}
+                              placeholder="Enter subjects separated by commas"
+                              onChange={(event) =>
+                                handleStudentChange(
+                                  student.id,
+                                  'atktSubjects',
+                                  event.target.value
+                                    .split(',')
+                                    .map((subject) => subject.trim())
+                                    .filter(Boolean),
+                                )
+                              }
+                              helperText={
+                                student.resultStatus === 'ATKT'
+                                  ? 'Example: Mathematics, Programming in C'
+                                  : 'Only required for ATKT'
+                              }
+                              sx={{
+                                '& .MuiInputBase-root': {
+                                  minHeight: 40,
+                                },
+                                '& .MuiFormHelperText-root': {
+                                  mx: 0,
+                                  mt: 0.5,
+                                  fontSize: 11,
+                                },
+                              }}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
                   )}
                 </TableBody>
               </Table>
             </TableContainer>
 
-            <Stack
-              direction={{ xs: 'column', sm: 'row' }}
-              justifyContent="space-between"
-              alignItems={{ xs: 'stretch', sm: 'center' }}
-              spacing={2}
+            {/* Register footer */}
+            <Box
               sx={{
-                p: 2,
+                px: { xs: 2, sm: 2.5 },
+                py: 2,
                 borderTop: 1,
                 borderColor: 'divider',
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', sm: '1fr auto' },
+                alignItems: 'center',
+                gap: 1.5,
               }}
             >
-              <Typography variant="caption" color="text.secondary">
-                {students.length} students
+              <Typography variant="body2" color="text.secondary">
+                {students.length} students in this register
               </Typography>
 
               <Button
                 variant="contained"
-                startIcon={<SaveOutlinedIcon />}
+                startIcon={
+                  saving ? <CircularProgress size={17} color="inherit" /> : <SaveOutlinedIcon />
+                }
                 onClick={handleSave}
                 disabled={loading || saving || !canWriteResults || students.length === 0}
                 sx={{
+                  minWidth: 160,
+                  height: 40,
+                  justifySelf: { xs: 'stretch', sm: 'end' },
                   borderRadius: 5,
                   px: 3,
-                  alignSelf: { xs: 'stretch', sm: 'auto' },
                 }}
               >
                 {saving ? 'Saving...' : 'Save results'}
               </Button>
-            </Stack>
+            </Box>
           </CardContent>
         </Card>
 

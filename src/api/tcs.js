@@ -1,7 +1,7 @@
-import { api, inInstitute, unwrap } from './client';
+import { api, inInstitute, unwrap, unwrapList } from './client';
 
 export const tcsApi = {
-  list: (params) => api.get('/tcs', { params }).then(unwrap),
+  list: (params) => api.get('/tcs', { params }).then(unwrapList),
 
   getEligibility: (studentId, instituteId) =>
     api.get(`/students/${studentId}/tc-eligibility`, inInstitute(instituteId)).then(unwrap),
