@@ -12,15 +12,14 @@ import {
   DialogContentText,
   DialogTitle,
   Divider,
-  IconButton,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
 
-import CheckCircleOutlineOutlinedIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
-import ChevronLeftOutlinedIcon from '@mui/icons-material/ChevronLeftOutlined';
+import ArrowBackOutlinedIcon from '@mui/icons-material/ArrowBackOutlined';
 import ChevronRightOutlinedIcon from '@mui/icons-material/ChevronRightOutlined';
+import CheckCircleOutlineOutlinedIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 
 import { tcsApi } from '@/api/tcs';
@@ -56,7 +55,7 @@ function CheckItem({ children }) {
   );
 }
 
-const getStudentName = (tc) => tc?.student?.name || tc?.studentId?.name || '—';
+const getStudentName = (tc) => tc?.student?.name || tc?.studentId?.name || 'Unknown Student';
 
 const getStatusLabel = (status) =>
   status === 'pending_approval' || status === 'submitted'
@@ -80,7 +79,8 @@ export default function ApprovalsPage() {
   const approveRequest = useRequest(tcsApi.approve);
   const rejectRequest = useRequest(tcsApi.reject);
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // Selected student/application
+  const [selectedRecordId, setSelectedRecordId] = useState(null);
 
   const [detailsState, setDetailsState] = useState({
     recordId: null,
@@ -97,7 +97,8 @@ export default function ApprovalsPage() {
   const [previewError, setPreviewError] = useState('');
 
   const records = list.rows || [];
-  const selectedRecord = records[currentIndex] || null;
+
+  const selectedRecord = records.find((record) => record._id === selectedRecordId) || null;
 
   const busy = approveRequest.loading || rejectRequest.loading;
 
@@ -107,6 +108,7 @@ export default function ApprovalsPage() {
 
   const student = detailsState.recordId === selectedRecord?._id ? detailsState.data : null;
 
+  // Load selected student's complete TC details
   useEffect(() => {
     if (!selectedRecord?._id || !instituteId) {
       return undefined;
@@ -151,14 +153,29 @@ export default function ApprovalsPage() {
     };
   }, [selectedRecord?._id, instituteId, notify]);
 
-  const handleNext = () => {
-    setCurrentIndex((previous) => Math.min(previous + 1, records.length - 1));
+  // Open a student's approval details
+  const handleSelectStudent = (record) => {
+    setDetailsState({
+      recordId: null,
+      data: null,
+    });
+
+    setSelectedRecordId(record._id);
   };
 
-  const handlePrevious = () => {
-    setCurrentIndex((previous) => Math.max(previous - 1, 0));
+  // Return to pending students list
+  const handleBackToList = () => {
+    if (busy) return;
+
+    setSelectedRecordId(null);
+
+    setDetailsState({
+      recordId: null,
+      data: null,
+    });
   };
 
+  // Preview TC template
   const handlePreview = async () => {
     if (!selectedRecord?._id || !instituteId) {
       notify.error('Please select a TC application and institute first.');
@@ -195,6 +212,7 @@ export default function ApprovalsPage() {
     setPreviewError('');
   };
 
+  // Approve TC
   const handleApprove = async () => {
     if (!student?._id || !canApprove || !instituteId) {
       return;
@@ -211,18 +229,20 @@ export default function ApprovalsPage() {
         }, Serial: ${approvedTC?.bookSerial || 'Generated'}`,
       );
 
+      setSelectedRecordId(null);
+
       setDetailsState({
         recordId: null,
         data: null,
       });
 
-      setCurrentIndex(0);
       list.reload();
     } catch (error) {
       notify.error(error);
     }
   };
 
+  // Send TC back to clerk
   const handleSendBack = async () => {
     if (!student?._id || !canApprove || !instituteId) {
       return;
@@ -247,11 +267,12 @@ export default function ApprovalsPage() {
 
       setSendBackOpen(false);
       setReason('');
+      setSelectedRecordId(null);
+
       setDetailsState({
         recordId: null,
         data: null,
       });
-      setCurrentIndex(0);
 
       list.reload();
     } catch (error) {
@@ -281,7 +302,7 @@ export default function ApprovalsPage() {
   return (
     <Box sx={{ width: '100%', pb: 4 }}>
       <PageHeader
-        title="Approve Transfer Certificate"
+        title="TC Approvals"
         subtitle={
           selectedInstitute
             ? `Pending approvals for ${selectedInstitute.name}`
@@ -309,41 +330,133 @@ export default function ApprovalsPage() {
         </Alert>
       )}
 
-      {list.loading && records.length === 0 && (
-        <Typography color="text.secondary">Loading pending approvals...</Typography>
+      {/* ================= STUDENT LIST VIEW ================= */}
+      {!selectedRecord && (
+        <Box>
+          <Box
+            display="flex"
+            justifyContent="space-between"
+            alignItems="center"
+            flexWrap="wrap"
+            gap={1}
+            mb={2}
+          >
+            <Box>
+              <Typography variant="h6" fontWeight={800}>
+                Pending Student Approvals
+              </Typography>
+
+              <Typography variant="body2" color="text.secondary">
+                Select a student to review their Transfer Certificate application.
+              </Typography>
+            </Box>
+
+            <Chip color="warning" label={`${records.length} Pending`} variant="outlined" />
+          </Box>
+
+          {list.loading && records.length === 0 && (
+            <Typography color="text.secondary">Loading pending approvals...</Typography>
+          )}
+
+          {!list.loading && !list.error && records.length === 0 && (
+            <Alert severity="success">No pending TC approvals found.</Alert>
+          )}
+
+          {records.length > 0 && (
+            <Stack spacing={1.5}>
+              {records.map((record) => (
+                <Card
+                  key={record._id}
+                  variant="outlined"
+                  component="button"
+                  type="button"
+                  onClick={() => handleSelectStudent(record)}
+                  sx={{
+                    width: '100%',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    color: 'inherit',
+                    bgcolor: 'background.paper',
+                    borderColor: 'divider',
+                    transition: 'all 0.2s ease',
+                    '&:hover': {
+                      borderColor: 'primary.main',
+                      bgcolor: 'action.hover',
+                    },
+                    '&:focus-visible': {
+                      outline: '2px solid',
+                      outlineColor: 'primary.main',
+                      outlineOffset: 2,
+                    },
+                  }}
+                >
+                  <CardContent
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 2,
+                      '&:last-child': {
+                        pb: 2,
+                      },
+                    }}
+                  >
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography variant="subtitle1" fontWeight={700} noWrap>
+                        {getStudentName(record)}
+                      </Typography>
+
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                        Submitted: {formatDate(record.submittedAt)}
+                      </Typography>
+                    </Box>
+
+                    <Stack direction="row" alignItems="center" spacing={1} flexShrink={0}>
+                      <Chip size="small" color="warning" label={getStatusLabel(record.status)} />
+
+                      <ChevronRightOutlinedIcon color="action" />
+                    </Stack>
+                  </CardContent>
+                </Card>
+              ))}
+            </Stack>
+          )}
+        </Box>
       )}
 
-      {!list.loading && !list.error && records.length === 0 && (
-        <Alert severity="success">No pending TC approvals found.</Alert>
-      )}
-
+      {/* ================= SELECTED STUDENT DETAILS VIEW ================= */}
       {selectedRecord && (
         <>
           <Box
-            mb={2.5}
             display="flex"
             justifyContent="space-between"
             alignItems="center"
             flexWrap="wrap"
             gap={2}
+            mb={2.5}
           >
             <Box>
-              <Stack direction="row" alignItems="center" spacing={1}>
-                <Typography variant="h6" fontWeight={800}>
-                  {getStudentName(selectedRecord)}
-                </Typography>
+              <Button
+                startIcon={<ArrowBackOutlinedIcon />}
+                onClick={handleBackToList}
+                disabled={busy}
+                sx={{ mb: 1, px: 0 }}
+              >
+                Back to Student List
+              </Button>
 
-                <Chip size="small" color="warning" label={getStatusLabel(selectedRecord.status)} />
-              </Stack>
+              <Typography variant="h6" fontWeight={800}>
+                {getStudentName(selectedRecord)}
+              </Typography>
 
               <Typography variant="body2" color="text.secondary" mt={0.5}>
-                Application {currentIndex + 1} of {records.length}
-                {' · '}
                 Submitted: {formatDate(selectedRecord.submittedAt)}
               </Typography>
             </Box>
 
-            <Box display="flex" gap={1} flexWrap="wrap">
+            <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
+              <Chip size="small" color="warning" label={getStatusLabel(selectedRecord.status)} />
+
               <Button
                 variant="outlined"
                 onClick={handlePreview}
@@ -351,25 +464,7 @@ export default function ApprovalsPage() {
               >
                 Preview TC Template
               </Button>
-
-              <IconButton
-                onClick={handlePrevious}
-                disabled={currentIndex === 0}
-                aria-label="Previous approval"
-                sx={{ border: '1px solid', borderColor: 'divider' }}
-              >
-                <ChevronLeftOutlinedIcon />
-              </IconButton>
-
-              <IconButton
-                onClick={handleNext}
-                disabled={currentIndex >= records.length - 1}
-                aria-label="Next approval"
-                sx={{ border: '1px solid', borderColor: 'divider' }}
-              >
-                <ChevronRightOutlinedIcon />
-              </IconButton>
-            </Box>
+            </Stack>
           </Box>
 
           {detailsLoading ? (
@@ -519,7 +614,7 @@ export default function ApprovalsPage() {
         </>
       )}
 
-      {/* Read-only institute-specific HTML template preview */}
+      {/* ================= TEMPLATE PREVIEW DIALOG ================= */}
       <Dialog open={previewOpen} onClose={closePreview} fullWidth maxWidth="xl">
         <DialogTitle>Transfer Certificate Template Preview</DialogTitle>
 
@@ -569,6 +664,7 @@ export default function ApprovalsPage() {
         </DialogActions>
       </Dialog>
 
+      {/* ================= SEND BACK DIALOG ================= */}
       <Dialog open={sendBackOpen} onClose={closeSendBack} fullWidth maxWidth="sm">
         <DialogTitle>Send Back to TC Clerk</DialogTitle>
 

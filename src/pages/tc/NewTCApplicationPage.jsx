@@ -8,9 +8,10 @@ import {
   CardContent,
   Checkbox,
   CircularProgress,
+  Divider,
   FormControlLabel,
-  Grid,
   MenuItem,
+  Paper,
   Stack,
   TextField,
   Typography,
@@ -35,6 +36,58 @@ const initialForm = {
   },
 };
 
+const sectionCardSx = {
+  height: '100%',
+  minWidth: 0,
+  borderRadius: 2.5,
+  borderColor: 'divider',
+  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.035)',
+  transition: 'box-shadow 0.2s ease',
+  '&:hover': {
+    boxShadow: '0 5px 18px rgba(15, 23, 42, 0.07)',
+  },
+};
+
+function SectionTitle({ number, title, subtitle }) {
+  return (
+    <Stack direction="row" spacing={1.5} alignItems="flex-start" sx={{ mb: 2.5 }}>
+      <Box
+        sx={{
+          width: 34,
+          height: 34,
+          flexShrink: 0,
+          borderRadius: 1.5,
+          display: 'grid',
+          placeItems: 'center',
+          bgcolor: 'primary.50',
+          color: 'primary.main',
+          fontWeight: 800,
+          fontSize: 14,
+        }}
+      >
+        {number}
+      </Box>
+
+      <Box sx={{ minWidth: 0 }}>
+        <Typography variant="subtitle1" fontWeight={750} lineHeight={1.4}>
+          {title}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.35 }}>
+          {subtitle}
+        </Typography>
+      </Box>
+    </Stack>
+  );
+}
+
+function FieldLabel({ children }) {
+  return (
+    <Typography variant="body2" fontWeight={650} color="text.primary" sx={{ mb: 0.8 }}>
+      {children}
+    </Typography>
+  );
+}
+
 export default function NewTCApplicationPage() {
   const [search, setSearch] = useState('');
   const [students, setStudents] = useState([]);
@@ -48,6 +101,7 @@ export default function NewTCApplicationPage() {
   const requestId = useRef(0);
 
   const hasMinimumSearchLength = search.trim().length >= 2;
+  const visibleStudents = hasMinimumSearchLength ? students : [];
 
   useEffect(() => {
     const id = ++requestId.current;
@@ -164,11 +218,20 @@ export default function NewTCApplicationPage() {
     }
   };
 
+  const checkboxSx = {
+    ml: 0,
+    mr: 0,
+    minHeight: 40,
+    '& .MuiFormControlLabel-label': {
+      fontSize: 14,
+      color: 'text.primary',
+    },
+  };
+
   return (
     <Box
       sx={{
         width: '100%',
-        maxWidth: '100%',
         minWidth: 0,
         pb: 4,
       }}
@@ -179,282 +242,382 @@ export default function NewTCApplicationPage() {
         backTo="/tc"
       />
 
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>
-          {error}
-        </Alert>
-      )}
+      <Stack spacing={2.5} sx={{ mt: 2.5 }}>
+        {error && (
+          <Alert severity="error" onClose={() => setError('')}>
+            {error}
+          </Alert>
+        )}
 
-      {success && (
-        <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSuccess('')}>
-          {success}
-        </Alert>
-      )}
+        {success && (
+          <Alert severity="success" onClose={() => setSuccess('')}>
+            {success}
+          </Alert>
+        )}
 
-      <Box component="form" onSubmit={handleSubmit} noValidate sx={{ width: '100%', minWidth: 0 }}>
-        <Stack spacing={2} sx={{ width: '100%', minWidth: 0 }}>
-          {/* Student Section */}
-          <Card variant="outlined" sx={{ width: '100%', minWidth: 0 }}>
-            <CardContent sx={{ minWidth: 0 }}>
-              <Typography fontWeight={700} mb={2}>
-                Student
-              </Typography>
+        <Box component="form" onSubmit={handleSubmit} noValidate>
+          <Stack spacing={2.5}>
+            {/* Two-column form layout */}
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: 'minmax(0, 1fr)',
+                  md: 'repeat(2, minmax(0, 1fr))',
+                },
+                gap: 2.5,
+                alignItems: 'stretch',
+              }}
+            >
+              {/* 01 - Student Details */}
+              <Card variant="outlined" sx={sectionCardSx}>
+                <CardContent
+                  sx={{
+                    p: { xs: 2, sm: 2.5 },
+                    '&:last-child': { pb: { xs: 2, sm: 2.5 } },
+                  }}
+                >
+                  <SectionTitle
+                    number="01"
+                    title="Student Details"
+                    subtitle="Search and select the student applying for TC."
+                  />
 
-              <Typography
-                variant="body2"
-                fontWeight={600}
-                sx={{
-                  mb: 1,
-                  color: 'text.primary',
-                }}
-              >
-                Search student *
-              </Typography>
+                  <FieldLabel>Search student *</FieldLabel>
 
-              <Autocomplete
-                fullWidth
-                options={hasMinimumSearchLength ? students : []}
-                value={student}
-                loading={hasMinimumSearchLength && loadingStudents}
-                inputValue={search}
-                onInputChange={(_, value) => {
-                  setSearch(value);
-                }}
-                onChange={(_, value) => {
-                  setStudent(value);
-                  setError('');
-                }}
-                getOptionLabel={(option) =>
-                  `${option.name || ''} · ${option.scholarNo || option.rollNo || ''}`
-                }
-                isOptionEqualToValue={(option, value) => option._id === value._id}
-                noOptionsText={
-                  !hasMinimumSearchLength ? 'Enter at least 2 characters' : 'No students found'
-                }
-                slotProps={{
-                  popper: {
-                    sx: {
-                      zIndex: (theme) => theme.zIndex.modal + 1,
-                    },
-                  },
-                  paper: {
-                    sx: {
-                      mt: 0.5,
-                      boxShadow: 4,
-                      borderRadius: 1.5,
-                    },
-                  },
-                }}
-                sx={{
-                  width: '100%',
-                  minWidth: 0,
-                  '& .MuiAutocomplete-inputRoot': {
-                    minWidth: 0,
-                  },
-                }}
-                renderInput={(params) => {
-                  const inputProps = params.slotProps?.input ?? params.InputProps ?? {};
-
-                  return (
-                    <TextField
-                      {...params}
-                      fullWidth
-                      placeholder="Name, scholar number or roll number"
-                      slotProps={{
-                        ...params.slotProps,
-                        input: {
-                          ...inputProps,
-                          endAdornment: (
-                            <>
-                              {loadingStudents && hasMinimumSearchLength ? (
-                                <CircularProgress size={18} />
-                              ) : null}
-                              {inputProps.endAdornment}
-                            </>
-                          ),
-                        },
-                      }}
-                    />
-                  );
-                }}
-              />
-
-              {student && (
-                <Box mt={2}>
-                  <Typography fontWeight={700}>{student.name}</Typography>
-
-                  <Typography variant="body2" color="text.secondary">
-                    Scholar No.: {student.scholarNo || '—'} · Roll No.: {student.rollNo || '—'}
-                  </Typography>
-                </Box>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Leaving Details */}
-          <Card variant="outlined" sx={{ width: '100%', minWidth: 0 }}>
-            <CardContent sx={{ minWidth: 0 }}>
-              <Typography fontWeight={700} mb={2}>
-                Leaving Details
-              </Typography>
-
-              <Grid container spacing={2}>
-                <Grid size={{ xs: 12, md: 6 }} sx={{ minWidth: 0 }}>
-                  <Typography
-                    variant="body2"
-                    fontWeight={600}
-                    sx={{ mb: 1, color: 'text.primary' }}
-                  >
-                    Last class attended *
-                  </Typography>
-
-                  <TextField
+                  <Autocomplete
                     fullWidth
-                    required
-                    placeholder="Enter last class attended"
-                    value={form.lastClassAttended}
-                    onChange={(event) =>
-                      setForm((old) => ({
-                        ...old,
-                        lastClassAttended: event.target.value,
-                      }))
+                    options={visibleStudents}
+                    value={student}
+                    loading={hasMinimumSearchLength && loadingStudents}
+                    inputValue={search}
+                    onInputChange={(_, value) => {
+                      setSearch(value);
+                    }}
+                    onChange={(_, value) => {
+                      setStudent(value);
+                      setError('');
+                    }}
+                    getOptionLabel={(option) =>
+                      `${option.name || ''} · ${option.scholarNo || option.rollNo || ''}`
+                    }
+                    isOptionEqualToValue={(option, value) => option._id === value._id}
+                    noOptionsText={
+                      !hasMinimumSearchLength ? 'Enter at least 2 characters' : 'No students found'
                     }
                     slotProps={{
-                      htmlInput: {
-                        maxLength: 100,
+                      popper: {
+                        sx: {
+                          zIndex: (theme) => theme.zIndex.modal + 1,
+                        },
                       },
                     }}
+                    renderInput={(params) => {
+                      const inputProps = params.slotProps?.input ?? params.InputProps ?? {};
+
+                      return (
+                        <TextField
+                          {...params}
+                          fullWidth
+                          placeholder="Name, scholar number or roll number"
+                          slotProps={{
+                            ...params.slotProps,
+                            input: {
+                              ...inputProps,
+                              endAdornment: (
+                                <>
+                                  {loadingStudents && hasMinimumSearchLength ? (
+                                    <CircularProgress size={18} />
+                                  ) : null}
+                                  {inputProps.endAdornment}
+                                </>
+                              ),
+                            },
+                          }}
+                        />
+                      );
+                    }}
                   />
-                </Grid>
 
-                <Grid size={{ xs: 12, md: 6 }} sx={{ minWidth: 0 }}>
-                  <TextField
-                    fullWidth
-                    select
-                    label="Reason for leaving"
-                    value={form.leavingReason}
-                    onChange={(event) =>
-                      setForm((old) => ({
-                        ...old,
-                        leavingReason: event.target.value,
-                      }))
-                    }
-                  >
-                    <MenuItem value="Course completed">Course completed</MenuItem>
-                    <MenuItem value="Higher studies">Higher studies</MenuItem>
-                    <MenuItem value="Personal reasons">Personal reasons</MenuItem>
-                    <MenuItem value="Transfer to another college">
-                      Transfer to another college
-                    </MenuItem>
-                    <MenuItem value="Other">Other</MenuItem>
-                  </TextField>
-                </Grid>
-              </Grid>
-            </CardContent>
-          </Card>
+                  {student ? (
+                    <Paper
+                      variant="outlined"
+                      sx={{
+                        mt: 2,
+                        p: 1.75,
+                        borderRadius: 1.5,
+                        bgcolor: 'action.hover',
+                      }}
+                    >
+                      <Typography fontWeight={750}>{student.name}</Typography>
 
-          {/* Documents Enclosed */}
-          <Card variant="outlined" sx={{ width: '100%', minWidth: 0 }}>
-            <CardContent sx={{ minWidth: 0 }}>
-              <Typography fontWeight={700} mb={1}>
-                Documents Enclosed
-              </Typography>
+                      <Box
+                        sx={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                          gap: 2,
+                          mt: 1,
+                        }}
+                      >
+                        <Box>
+                          <Typography variant="caption" color="text.secondary">
+                            Scholar Number
+                          </Typography>
+                          <Typography variant="body2" fontWeight={650}>
+                            {student.scholarNo || '—'}
+                          </Typography>
+                        </Box>
 
-              <Stack spacing={0.5}>
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={form.documentsEnclosed.tenthMarksheet}
-                      onChange={(event) => updateDocument('tenthMarksheet', event.target.checked)}
-                    />
-                  }
-                  label="10th marksheet"
-                />
+                        <Box>
+                          <Typography variant="caption" color="text.secondary">
+                            Roll Number
+                          </Typography>
+                          <Typography variant="body2" fontWeight={650}>
+                            {student.rollNo || '—'}
+                          </Typography>
+                        </Box>
+                      </Box>
+                    </Paper>
+                  ) : (
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ display: 'block', mt: 1.5 }}
+                    >
+                      Enter at least 2 characters to search for a student.
+                    </Typography>
+                  )}
+                </CardContent>
+              </Card>
 
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={form.documentsEnclosed.twelfthMarksheet}
-                      onChange={(event) => updateDocument('twelfthMarksheet', event.target.checked)}
-                    />
-                  }
-                  label="12th marksheet"
-                />
+              {/* 02 - Leaving Details */}
+              <Card variant="outlined" sx={sectionCardSx}>
+                <CardContent
+                  sx={{
+                    p: { xs: 2, sm: 2.5 },
+                    '&:last-child': { pb: { xs: 2, sm: 2.5 } },
+                  }}
+                >
+                  <SectionTitle
+                    number="02"
+                    title="Leaving Details"
+                    subtitle="Provide the student's academic leaving information."
+                  />
 
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={form.documentsEnclosed.yearSemesterMarksheets}
-                      onChange={(event) =>
-                        updateDocument('yearSemesterMarksheets', event.target.checked)
+                  <Stack spacing={2.5}>
+                    <Box>
+                      <FieldLabel>Last class attended *</FieldLabel>
+                      <TextField
+                        fullWidth
+                        required
+                        placeholder="Enter last class attended"
+                        value={form.lastClassAttended}
+                        onChange={(event) =>
+                          setForm((old) => ({
+                            ...old,
+                            lastClassAttended: event.target.value,
+                          }))
+                        }
+                        slotProps={{
+                          htmlInput: {
+                            maxLength: 100,
+                          },
+                        }}
+                      />
+                    </Box>
+
+                    <Box>
+                      <FieldLabel>Reason for leaving *</FieldLabel>
+                      <TextField
+                        fullWidth
+                        select
+                        value={form.leavingReason}
+                        onChange={(event) =>
+                          setForm((old) => ({
+                            ...old,
+                            leavingReason: event.target.value,
+                          }))
+                        }
+                      >
+                        <MenuItem value="Course completed">Course completed</MenuItem>
+                        <MenuItem value="Higher studies">Higher studies</MenuItem>
+                        <MenuItem value="Personal reasons">Personal reasons</MenuItem>
+                        <MenuItem value="Transfer to another college">
+                          Transfer to another college
+                        </MenuItem>
+                        <MenuItem value="Other">Other</MenuItem>
+                      </TextField>
+                    </Box>
+                  </Stack>
+                </CardContent>
+              </Card>
+
+              {/* 03 - Documents */}
+              <Card variant="outlined" sx={sectionCardSx}>
+                <CardContent
+                  sx={{
+                    p: { xs: 2, sm: 2.5 },
+                    '&:last-child': { pb: { xs: 2, sm: 2.5 } },
+                  }}
+                >
+                  <SectionTitle
+                    number="03"
+                    title="Documents Enclosed"
+                    subtitle="Select the documents submitted with the application."
+                  />
+
+                  <Stack spacing={0.5}>
+                    <FormControlLabel
+                      sx={checkboxSx}
+                      control={
+                        <Checkbox
+                          checked={form.documentsEnclosed.tenthMarksheet}
+                          onChange={(event) =>
+                            updateDocument('tenthMarksheet', event.target.checked)
+                          }
+                        />
                       }
+                      label="10th marksheet"
                     />
-                  }
-                  label="Year / Semester marksheets"
-                />
-              </Stack>
-            </CardContent>
-          </Card>
 
-          {/* Student Declarations */}
-          <Card variant="outlined" sx={{ width: '100%', minWidth: 0 }}>
-            <CardContent sx={{ minWidth: 0 }}>
-              <Typography fontWeight={700} mb={1}>
-                Student Declarations
-              </Typography>
+                    <Divider />
 
-              <Stack spacing={0.5}>
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={form.declarations.feesPaid}
-                      onChange={(event) => updateDeclaration('feesPaid', event.target.checked)}
+                    <FormControlLabel
+                      sx={checkboxSx}
+                      control={
+                        <Checkbox
+                          checked={form.documentsEnclosed.twelfthMarksheet}
+                          onChange={(event) =>
+                            updateDocument('twelfthMarksheet', event.target.checked)
+                          }
+                        />
+                      }
+                      label="12th marksheet"
                     />
-                  }
-                  label="Fees paid"
-                />
 
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={form.declarations.duesCleared}
-                      onChange={(event) => updateDeclaration('duesCleared', event.target.checked)}
+                    <Divider />
+
+                    <FormControlLabel
+                      sx={checkboxSx}
+                      control={
+                        <Checkbox
+                          checked={form.documentsEnclosed.yearSemesterMarksheets}
+                          onChange={(event) =>
+                            updateDocument('yearSemesterMarksheets', event.target.checked)
+                          }
+                        />
+                      }
+                      label="Year / Semester marksheets"
                     />
-                  }
-                  label="Dues cleared"
-                />
+                  </Stack>
+                </CardContent>
+              </Card>
 
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={form.declarations.booksReturned}
-                      onChange={(event) => updateDeclaration('booksReturned', event.target.checked)}
+              {/* 04 - Student Declarations */}
+              <Card variant="outlined" sx={sectionCardSx}>
+                <CardContent
+                  sx={{
+                    p: { xs: 2, sm: 2.5 },
+                    '&:last-child': { pb: { xs: 2, sm: 2.5 } },
+                  }}
+                >
+                  <SectionTitle
+                    number="04"
+                    title="Student Declarations"
+                    subtitle="Confirm the student's declarations before submission."
+                  />
+
+                  <Stack spacing={0.5}>
+                    <FormControlLabel
+                      sx={checkboxSx}
+                      control={
+                        <Checkbox
+                          checked={form.declarations.feesPaid}
+                          onChange={(event) => updateDeclaration('feesPaid', event.target.checked)}
+                        />
+                      }
+                      label="Fees paid"
                     />
-                  }
-                  label="Library books returned"
-                />
-              </Stack>
-            </CardContent>
-          </Card>
 
-          {/* Submit Button */}
-          <Box
-            sx={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              width: '100%',
-            }}
-          >
-            <Button type="submit" variant="contained" disabled={saving || !student}>
-              {saving ? (
-                <CircularProgress size={20} color="inherit" />
-              ) : (
-                'Create Clearance Application'
-              )}
-            </Button>
-          </Box>
-        </Stack>
-      </Box>
+                    <Divider />
+
+                    <FormControlLabel
+                      sx={checkboxSx}
+                      control={
+                        <Checkbox
+                          checked={form.declarations.duesCleared}
+                          onChange={(event) =>
+                            updateDeclaration('duesCleared', event.target.checked)
+                          }
+                        />
+                      }
+                      label="Dues cleared"
+                    />
+
+                    <Divider />
+
+                    <FormControlLabel
+                      sx={checkboxSx}
+                      control={
+                        <Checkbox
+                          checked={form.declarations.booksReturned}
+                          onChange={(event) =>
+                            updateDeclaration('booksReturned', event.target.checked)
+                          }
+                        />
+                      }
+                      label="Library books returned"
+                    />
+                  </Stack>
+                </CardContent>
+              </Card>
+            </Box>
+
+            {/* Submit area */}
+            <Paper
+              variant="outlined"
+              sx={{
+                p: { xs: 2, sm: 2.5 },
+                borderRadius: 2.5,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 2,
+                flexWrap: 'wrap',
+                bgcolor: 'background.paper',
+              }}
+            >
+              <Box sx={{ minWidth: 0 }}>
+                <Typography fontWeight={750}>Ready to submit?</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Review the application details before creating the clearance application.
+                </Typography>
+              </Box>
+
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={saving || !student}
+                size="large"
+                sx={{
+                  minWidth: { xs: '100%', sm: 230 },
+                  minHeight: 44,
+                  borderRadius: 1.75,
+                  fontWeight: 700,
+                  textTransform: 'none',
+                  boxShadow: 'none',
+                }}
+              >
+                {saving ? (
+                  <CircularProgress size={21} color="inherit" />
+                ) : (
+                  'Create Clearance Application'
+                )}
+              </Button>
+            </Paper>
+          </Stack>
+        </Box>
+      </Stack>
     </Box>
   );
 }
