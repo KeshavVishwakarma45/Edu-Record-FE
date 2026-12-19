@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { Alert, Box, Button, CircularProgress, Paper, Tab, Tabs } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Paper, Tab, Tabs, Typography } from '@mui/material';
+
+import RefreshIcon from '@mui/icons-material/Refresh';
 
 import PageHeader from '@/components/PageHeader';
 import FormDialog from '@/components/FormDialog';
@@ -63,6 +65,18 @@ const validateAdmissionDate = (value, formValues) => {
   return value >= formValues.dob || 'Admission date cannot be before date of birth';
 };
 
+const tabs = ['Results', 'Documents', 'Clearance', 'TC', 'History'];
+
+const sectionHeadingSx = {
+  gridColumn: '1 / -1',
+  fontSize: 13,
+  fontWeight: 700,
+  color: 'text.primary',
+  letterSpacing: '0.01em',
+  mt: 1,
+  mb: 0.25,
+};
+
 const StudentProfilePage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -72,6 +86,7 @@ const StudentProfilePage = () => {
 
   const canReadStudent = can(PERMISSIONS.STUDENT_READ);
   const canWriteStudent = can(PERMISSIONS.STUDENT_WRITE);
+
   const canIssueHandover = can(PERMISSIONS.HANDOVER_ISSUE) && !isSuperAdmin;
 
   const [activeTab, setActiveTab] = useState(0);
@@ -269,15 +284,13 @@ const StudentProfilePage = () => {
     }
   };
 
-  const handleTabChange = (event, newValue) => {
+  const handleTabChange = (_event, newValue) => {
     setActiveTab(newValue);
   };
 
   const handleMobileInput = (event) => {
     event.target.value = event.target.value.replace(/\D/g, '').slice(0, 10);
   };
-
-  const tabs = ['Results', 'Documents', 'Clearance', 'TC', 'History'];
 
   const editDefaults = {
     scholarNo: student?.scholarNo ?? '',
@@ -301,14 +314,21 @@ const StudentProfilePage = () => {
 
   if (!canReadStudent) {
     return (
-      <Box>
+      <Box sx={{ minWidth: 0 }}>
         <PageHeader
           title="Student Profile"
           subtitle="View and manage student information"
           backTo="/students"
         />
 
-        <Alert severity="error" sx={{ mt: 3 }}>
+        <Alert
+          severity="error"
+          sx={{
+            mt: 3,
+            borderRadius: 2.5,
+            alignItems: 'center',
+          }}
+        >
           You do not have permission to view student profiles.
         </Alert>
       </Box>
@@ -316,34 +336,73 @@ const StudentProfilePage = () => {
   }
 
   return (
-    <Box>
+    <Box sx={{ minWidth: 0, pb: 3 }}>
       <PageHeader
         title="Student Profile"
         subtitle="View and manage student information"
         backTo="/students"
       />
 
+      {/* Loading state */}
       {loading && (
-        <Box
+        <Paper
+          variant="outlined"
           sx={{
+            mt: 3,
+            minHeight: 300,
             display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
             justifyContent: 'center',
-            py: 6,
+            gap: 2,
+            borderRadius: 3,
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
           }}
         >
-          <CircularProgress />
-        </Box>
+          <CircularProgress size={32} />
+
+          <Box sx={{ textAlign: 'center' }}>
+            <Typography
+              sx={{
+                fontSize: 15,
+                fontWeight: 600,
+                color: 'text.primary',
+              }}
+            >
+              Loading student profile
+            </Typography>
+
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              Please wait while we fetch the student details.
+            </Typography>
+          </Box>
+        </Paper>
       )}
 
+      {/* Error state */}
       {!loading && error && (
         <Alert
           severity="error"
-          sx={{ mt: 3 }}
+          sx={{
+            mt: 3,
+            borderRadius: 2.5,
+            alignItems: 'center',
+            '& .MuiAlert-message': {
+              flex: 1,
+            },
+          }}
           action={
             <Button
               color="inherit"
               size="small"
+              startIcon={<RefreshIcon />}
               onClick={() => loadStudent().catch(() => setStudent(null))}
+              sx={{
+                borderRadius: 5,
+                fontWeight: 600,
+                textTransform: 'none',
+              }}
             >
               Retry
             </Button>
@@ -355,7 +414,16 @@ const StudentProfilePage = () => {
 
       {!loading && !error && student && (
         <>
-          <Box sx={{ mt: 3 }}>
+          {/* Student profile overview */}
+          <Box
+            sx={{
+              mt: 3,
+              minWidth: 0,
+              '& > *': {
+                minWidth: 0,
+              },
+            }}
+          >
             <StudentProfileHeader
               student={student}
               courses={courses}
@@ -368,20 +436,103 @@ const StudentProfilePage = () => {
             />
           </Box>
 
-          <Paper sx={{ mt: 3 }}>
-            <Tabs
-              value={activeTab}
-              onChange={handleTabChange}
-              variant="scrollable"
-              scrollButtons="auto"
-              aria-label="Student profile sections"
+          {/* Profile sections */}
+          <Paper
+            variant="outlined"
+            sx={{
+              mt: 3,
+              borderRadius: 3,
+              overflow: 'hidden',
+              minWidth: 0,
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.025)',
+            }}
+          >
+            {/* Tab navigation */}
+            <Box
+              sx={{
+                px: { xs: 1, sm: 2, md: 2.5 },
+                borderBottom: 1,
+                borderColor: 'divider',
+                bgcolor: 'background.paper',
+              }}
             >
-              {tabs.map((tab) => (
-                <Tab key={tab} label={tab} />
-              ))}
-            </Tabs>
+              <Tabs
+                value={activeTab}
+                onChange={handleTabChange}
+                variant="scrollable"
+                scrollButtons="auto"
+                allowScrollButtonsMobile
+                aria-label="Student profile sections"
+                sx={{
+                  minHeight: 58,
 
-            <Box sx={{ p: { xs: 2, sm: 3 } }}>
+                  '& .MuiTab-root': {
+                    minHeight: 58,
+                    minWidth: { xs: 88, sm: 112 },
+                    px: { xs: 1.5, sm: 2.5 },
+                    py: 1.5,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'text.secondary',
+                    textTransform: 'none',
+                    transition: 'color 150ms ease',
+                  },
+
+                  '& .MuiTab-root:hover': {
+                    color: 'primary.main',
+                  },
+
+                  '& .MuiTab-root.Mui-selected': {
+                    color: 'primary.main',
+                    fontWeight: 700,
+                  },
+
+                  '& .MuiTabs-indicator': {
+                    height: 3,
+                    borderRadius: '4px 4px 0 0',
+                    bgcolor: 'primary.main',
+                  },
+
+                  '& .MuiTabs-scrollButtons': {
+                    color: 'text.secondary',
+                    width: 30,
+                  },
+
+                  '& .MuiTabs-scrollButtons.Mui-disabled': {
+                    opacity: 0.25,
+                  },
+                }}
+              >
+                {tabs.map((tab, index) => (
+                  <Tab
+                    key={tab}
+                    label={tab}
+                    id={`student-profile-tab-${tab.toLowerCase()}`}
+                    aria-controls={`student-profile-panel-${tab.toLowerCase()}`}
+                    tabIndex={activeTab === index ? 0 : -1}
+                  />
+                ))}
+              </Tabs>
+            </Box>
+
+            {/* Tab content */}
+            <Box
+              role="tabpanel"
+              id={`student-profile-panel-${tabs[activeTab].toLowerCase()}`}
+              aria-labelledby={`student-profile-tab-${tabs[activeTab].toLowerCase()}`}
+              sx={{
+                p: {
+                  xs: 2,
+                  sm: 2.5,
+                  md: 3,
+                },
+                minWidth: 0,
+                bgcolor: 'background.paper',
+                minHeight: 260,
+              }}
+            >
               {activeTab === 0 && <StudentResultsTab studentId={id} instituteId={instituteId} />}
 
               {activeTab === 1 && (
@@ -401,132 +552,186 @@ const StudentProfilePage = () => {
             </Box>
           </Paper>
 
+          {/* Edit student dialog */}
           {canWriteStudent && (
             <>
               <FormDialog
                 open={editOpen}
                 onClose={() => setEditOpen(false)}
-                title="Edit Student"
+                title="Edit Student Details"
                 defaultValues={editDefaults}
                 onSubmit={handleEdit}
                 loading={updateLoading}
                 submitLabel="Update Student"
               >
-                <FormTextField
-                  name="scholarNo"
-                  label="Scholar Number"
-                  rules={{ required: 'Scholar number is required' }}
-                  fullWidth
-                />
-
-                <FormTextField name="enrollmentNo" label="Enrollment Number" fullWidth />
-
-                <FormTextField name="rollNo" label="Roll Number" fullWidth />
-
-                <FormTextField
-                  name="name"
-                  label="Student Name"
-                  rules={{
-                    required: 'Student name is required',
-                    validate: validatePersonName,
-                  }}
-                  fullWidth
-                />
-
-                <FormTextField
-                  name="fatherName"
-                  label="Father's Name"
-                  rules={{
-                    required: "Father's name is required",
-                    validate: validatePersonName,
-                  }}
-                  fullWidth
-                />
-
-                <FormTextField name="motherName" label="Mother's Name" fullWidth />
-
-                <FormDateField
-                  name="dob"
-                  label="Date of Birth"
-                  rules={{ required: 'Date of birth is required' }}
-                  disableFuture
-                  slotProps={{ textField: { fullWidth: true } }}
-                />
-
-                <FormSelect
-                  name="gender"
-                  label="Gender"
-                  options={genderOptions}
-                  rules={{ required: 'Please select gender' }}
-                  fullWidth
-                />
-
-                <FormSelect
-                  name="category"
-                  label="Category"
-                  options={categoryOptions}
-                  rules={{ required: 'Please select category' }}
-                  fullWidth
-                />
-
-                <FormDateField
-                  name="admissionDate"
-                  label="Admission Date"
-                  rules={{
-                    required: 'Admission date is required',
-                    validate: validateAdmissionDate,
-                    deps: ['dob'],
-                  }}
-                  disableFuture
-                  slotProps={{ textField: { fullWidth: true } }}
-                />
-
-                <FormTextField
-                  name="mobile"
-                  label="Mobile Number"
-                  type="tel"
-                  onInput={handleMobileInput}
-                  slotProps={{
-                    htmlInput: {
-                      maxLength: 10,
-                      inputMode: 'numeric',
-                      pattern: '[0-9]*',
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: {
+                      xs: 'minmax(0, 1fr)',
+                      sm: 'repeat(2, minmax(0, 1fr))',
                     },
+                    gap: 2,
+                    width: '100%',
                   }}
-                  rules={{
-                    required: 'Mobile number is required',
-                    validate: validateMobile,
-                  }}
-                  fullWidth
-                />
+                >
+                  <Typography sx={sectionHeadingSx}>Academic Information</Typography>
 
-                <FormTextField name="religion" label="Religion" fullWidth />
+                  <FormTextField
+                    name="scholarNo"
+                    label="Scholar Number"
+                    rules={{
+                      required: 'Scholar number is required',
+                    }}
+                    fullWidth
+                  />
 
-                <FormTextField name="address" label="Address" multiline rows={3} fullWidth />
+                  <FormTextField name="enrollmentNo" label="Enrollment Number" fullWidth />
 
-                <FormTextField name="previousSchool" label="Previous School" fullWidth />
+                  <FormTextField name="rollNo" label="Roll Number" fullWidth />
 
-                <FormSelect
-                  name="courseId"
-                  label="Course"
-                  options={courseOptions}
-                  rules={{ required: 'Please select a course' }}
-                  disabled={coursesLoading || Boolean(coursesError) || !courseOptions.length}
-                  helperText={
-                    coursesError
-                      ? 'Unable to load courses'
-                      : coursesLoading
-                        ? 'Loading courses...'
-                        : ''
-                  }
-                  fullWidth
-                />
+                  <FormSelect
+                    name="courseId"
+                    label="Course"
+                    options={courseOptions}
+                    rules={{
+                      required: 'Please select a course',
+                    }}
+                    disabled={coursesLoading || Boolean(coursesError) || !courseOptions.length}
+                    helperText={
+                      coursesError
+                        ? 'Unable to load courses'
+                        : coursesLoading
+                          ? 'Loading courses...'
+                          : ''
+                    }
+                    fullWidth
+                  />
 
-                <FormTextField name="branch" label="Branch" fullWidth />
+                  <FormTextField name="branch" label="Branch" fullWidth />
 
-                <FormTextField name="batch" label="Batch" fullWidth />
+                  <FormTextField name="batch" label="Batch" fullWidth />
+
+                  <Typography sx={sectionHeadingSx}>Personal Information</Typography>
+
+                  <FormTextField
+                    name="name"
+                    label="Student Name"
+                    rules={{
+                      required: 'Student name is required',
+                      validate: validatePersonName,
+                    }}
+                    fullWidth
+                  />
+
+                  <FormTextField
+                    name="fatherName"
+                    label="Father's Name"
+                    rules={{
+                      required: "Father's name is required",
+                      validate: validatePersonName,
+                    }}
+                    fullWidth
+                  />
+
+                  <FormTextField name="motherName" label="Mother's Name" fullWidth />
+
+                  <FormDateField
+                    name="dob"
+                    label="Date of Birth"
+                    rules={{
+                      required: 'Date of birth is required',
+                    }}
+                    disableFuture
+                    slotProps={{
+                      textField: { fullWidth: true },
+                    }}
+                  />
+
+                  <FormSelect
+                    name="gender"
+                    label="Gender"
+                    options={genderOptions}
+                    rules={{
+                      required: 'Please select gender',
+                    }}
+                    fullWidth
+                  />
+
+                  <FormSelect
+                    name="category"
+                    label="Category"
+                    options={categoryOptions}
+                    rules={{
+                      required: 'Please select category',
+                    }}
+                    fullWidth
+                  />
+
+                  <FormTextField name="religion" label="Religion" fullWidth />
+
+                  <FormTextField
+                    name="mobile"
+                    label="Mobile Number"
+                    type="tel"
+                    onInput={handleMobileInput}
+                    slotProps={{
+                      htmlInput: {
+                        maxLength: 10,
+                        inputMode: 'numeric',
+                        pattern: '[0-9]*',
+                      },
+                    }}
+                    rules={{
+                      required: 'Mobile number is required',
+                      validate: validateMobile,
+                    }}
+                    fullWidth
+                  />
+
+                  <Typography sx={sectionHeadingSx}>Admission Information</Typography>
+
+                  <FormDateField
+                    name="admissionDate"
+                    label="Admission Date"
+                    rules={{
+                      required: 'Admission date is required',
+                      validate: validateAdmissionDate,
+                      deps: ['dob'],
+                    }}
+                    disableFuture
+                    slotProps={{
+                      textField: { fullWidth: true },
+                    }}
+                  />
+
+                  <FormTextField name="previousSchool" label="Previous School" fullWidth />
+
+                  <Box
+                    sx={{
+                      gridColumn: '1 / -1',
+                      height: 1,
+                      bgcolor: 'divider',
+                      my: 0.5,
+                    }}
+                  />
+
+                  <Typography sx={sectionHeadingSx}>Contact Information</Typography>
+
+                  <FormTextField
+                    name="address"
+                    label="Address"
+                    multiline
+                    rows={3}
+                    fullWidth
+                    sx={{
+                      gridColumn: '1 / -1',
+                    }}
+                  />
+                </Box>
               </FormDialog>
 
+              {/* Delete confirmation */}
               <ConfirmDialog
                 open={deleteOpen}
                 title="Delete Student?"
@@ -542,8 +747,16 @@ const StudentProfilePage = () => {
         </>
       )}
 
+      {/* Student not found */}
       {!loading && !error && !student && (
-        <Alert severity="warning" sx={{ mt: 3 }}>
+        <Alert
+          severity="warning"
+          sx={{
+            mt: 3,
+            borderRadius: 2.5,
+            alignItems: 'center',
+          }}
+        >
           Student not found.
         </Alert>
       )}

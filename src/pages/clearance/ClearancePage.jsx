@@ -1,12 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
 
+import { ExpandMoreRounded } from '@mui/icons-material';
+
 import {
   Alert,
   Box,
   Button,
   Chip,
   CircularProgress,
+  Collapse,
   Divider,
+  IconButton,
   Paper,
   Stack,
   Tab,
@@ -157,6 +161,7 @@ function ApplicationDetails({ application }) {
 }
 
 function ApplicationCard({ application }) {
+  const [expanded, setExpanded] = useState(false);
   const student = application.student || {};
   const departments = application.departmentWiseStatus || [];
 
@@ -164,100 +169,149 @@ function ApplicationCard({ application }) {
     <Paper
       variant="outlined"
       sx={{
-        p: 2.5,
         borderRadius: 2,
+        overflow: 'hidden',
+        borderColor: expanded ? 'primary.light' : 'divider',
+        transition: 'border-color 180ms ease',
       }}
     >
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        justifyContent="space-between"
-        alignItems={{ xs: 'flex-start', sm: 'center' }}
-        spacing={1.5}
-        sx={{ width: '100%' }}
+      <Box
+        component="button"
+        type="button"
+        onClick={() => setExpanded((previous) => !previous)}
+        aria-expanded={expanded}
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 2,
+          width: '100%',
+          p: { xs: 2, sm: 2.5 },
+          border: 0,
+          bgcolor: expanded ? 'action.hover' : 'background.paper',
+          textAlign: 'left',
+          cursor: 'pointer',
+          color: 'inherit',
+          font: 'inherit',
+          transition: 'background-color 180ms ease',
+          '&:hover': {
+            bgcolor: 'action.hover',
+          },
+          '&:focus-visible': {
+            outline: '2px solid',
+            outlineColor: 'primary.main',
+            outlineOffset: '-2px',
+          },
+        }}
       >
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography fontWeight={700} fontSize="1rem">
+          <Typography fontWeight={700} fontSize="0.95rem">
             {student.name || application.studentName || 'Student'}
           </Typography>
 
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ mt: 0.5, overflowWrap: 'anywhere' }}
+          >
             Scholar No.: {student.scholarNo || '—'}
             {'  |  '}
             Roll No.: {student.rollNo || '—'}
           </Typography>
         </Box>
 
-        <StatusChip
-          status={application.overallStatus}
-          sx={{
-            ml: 'auto',
-            alignSelf: { xs: 'flex-end', sm: 'auto' },
-          }}
-        />
-      </Stack>
+        <Stack direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
+          <StatusChip status={application.overallStatus} />
 
-      <ApplicationDetails application={application} />
-
-      <Divider sx={{ my: 2 }} />
-
-      <Typography fontWeight={700} sx={{ mb: 1.5 }}>
-        Department Clearance Status
-      </Typography>
-
-      {departments.length === 0 ? (
-        <Typography color="text.secondary" variant="body2">
-          No department clearance records found.
-        </Typography>
-      ) : (
-        <Stack spacing={1}>
-          {departments.map((department, index) => (
-            <Stack
-              key={department.departmentId || department.itemId || department._id || index}
-              direction="row"
-              justifyContent="space-between"
-              alignItems="center"
-              spacing={2}
-              sx={{
-                p: 1.25,
-                borderRadius: 1.5,
-                bgcolor: 'action.hover',
-              }}
-            >
-              <Box sx={{ minWidth: 0, flex: 1 }}>
-                <Typography fontWeight={600} variant="body2">
-                  {department.departmentName || 'Department'}
-                </Typography>
-
-                {department.remark && (
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{ display: 'block', mt: 0.4 }}
-                  >
-                    Remark: {department.remark}
-                  </Typography>
-                )}
-
-                {Number(department.amountDue) > 0 && (
-                  <Typography
-                    variant="caption"
-                    color="error.main"
-                    sx={{ display: 'block', mt: 0.4 }}
-                  >
-                    Amount Due: ₹{Number(department.amountDue).toFixed(2)}
-                  </Typography>
-                )}
-              </Box>
-
-              <StatusChip status={department.status} />
-            </Stack>
-          ))}
+          <IconButton
+            component="span"
+            size="small"
+            tabIndex={-1}
+            aria-hidden="true"
+            sx={{
+              color: 'text.secondary',
+              transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
+              transition: 'transform 180ms ease',
+            }}
+          >
+            <ExpandMoreRounded />
+          </IconButton>
         </Stack>
-      )}
+      </Box>
+
+      <Collapse in={expanded} timeout="auto" unmountOnExit>
+        <Box sx={{ p: { xs: 2, sm: 2.5 }, pt: 0 }}>
+          <Divider sx={{ mb: 2 }} />
+
+          <ApplicationDetails application={application} />
+
+          <Divider sx={{ my: 2 }} />
+
+          <Typography fontWeight={700} sx={{ mb: 1.5 }}>
+            Department Clearance Status
+          </Typography>
+
+          {departments.length === 0 ? (
+            <Typography color="text.secondary" variant="body2">
+              No department clearance records found.
+            </Typography>
+          ) : (
+            <Stack spacing={1}>
+              {departments.map((department, index) => (
+                <Stack
+                  key={department.departmentId || department.itemId || department._id || index}
+                  direction={{ xs: 'column', sm: 'row' }}
+                  justifyContent="space-between"
+                  alignItems={{ xs: 'stretch', sm: 'center' }}
+                  spacing={1.5}
+                  sx={{
+                    p: 1.5,
+                    borderRadius: 2,
+                    bgcolor: 'action.hover',
+                  }}
+                >
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography fontWeight={600} variant="body2">
+                      {department.departmentName || 'Department'}
+                    </Typography>
+
+                    {department.remark && (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ display: 'block', mt: 0.4 }}
+                      >
+                        Remark: {department.remark}
+                      </Typography>
+                    )}
+
+                    {Number(department.amountDue) > 0 && (
+                      <Typography
+                        variant="caption"
+                        color="error.main"
+                        sx={{ display: 'block', mt: 0.4 }}
+                      >
+                        Amount Due: ₹{Number(department.amountDue).toFixed(2)}
+                      </Typography>
+                    )}
+                  </Box>
+
+                  <StatusChip
+                    status={department.status}
+                    sx={{
+                      alignSelf: { xs: 'flex-start', sm: 'center' },
+                      flexShrink: 0,
+                    }}
+                  />
+                </Stack>
+              ))}
+            </Stack>
+          )}
+        </Box>
+      </Collapse>
     </Paper>
   );
 }
-
 export default function ClearancePage() {
   const { selectedInstitute } = useAuth();
 
@@ -607,7 +661,16 @@ function ClearancePageContent() {
         </Typography>
       </Box>
 
-      <Paper sx={{ borderRadius: 2, mb: 3 }}>
+      <Paper
+        sx={{
+          borderRadius: 2,
+          mb: 3,
+          overflow: 'hidden',
+          bgcolor: 'background.paper',
+          border: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
         <Tabs
           value={visibleActiveTab}
           onChange={(_, value) => {
@@ -616,6 +679,26 @@ function ClearancePageContent() {
           }}
           variant="scrollable"
           scrollButtons="auto"
+          sx={{
+            minHeight: 48,
+            px: { xs: 1, sm: 2 },
+            '& .MuiTabs-indicator': {
+              height: 3,
+              borderRadius: '3px 3px 0 0',
+            },
+            '& .MuiTab-root': {
+              minHeight: 48,
+              minWidth: 120,
+              px: 2,
+              textTransform: 'none',
+              fontSize: 13,
+              fontWeight: 600,
+              color: 'text.secondary',
+            },
+            '& .MuiTab-root.Mui-selected': {
+              color: 'primary.main',
+            },
+          }}
         >
           <Tab label="TC Applications" disabled={!canViewApplications} />
 
@@ -642,9 +725,9 @@ function ClearancePageContent() {
           }}
         >
           <Stack
-            direction="row"
+            direction={{ xs: 'column', sm: 'row' }}
             justifyContent="space-between"
-            alignItems="center"
+            alignItems={{ xs: 'stretch', sm: 'center' }}
             spacing={2}
             sx={{ mb: 2.5, width: '100%' }}
           >
@@ -659,11 +742,15 @@ function ClearancePageContent() {
             </Box>
 
             <Button
-              size="small"
               variant="outlined"
               onClick={fetchApplications}
               disabled={applicationsLoading}
-              sx={{ ml: 'auto', flexShrink: 0 }}
+              sx={{
+                ml: { xs: 0, sm: 'auto' },
+                width: { xs: '100%', sm: 'auto' },
+                minHeight: 40,
+                flexShrink: 0,
+              }}
             >
               Refresh
             </Button>

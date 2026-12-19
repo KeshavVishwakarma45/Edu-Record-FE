@@ -207,9 +207,15 @@ function DashboardCard({ children, sx = {} }) {
 
 function SectionTitle({ children, action, onAction }) {
   return (
-    <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+    <Stack
+      direction="row"
+      alignItems="center"
+      sx={{ width: '100%', boxSizing: 'border-box', gap: 1 }}
+    >
       <Typography
         sx={{
+          flex: 1,
+          minWidth: 0,
           fontSize: 16,
           fontWeight: 700,
           color: COLORS.dark,
@@ -227,6 +233,8 @@ function SectionTitle({ children, action, onAction }) {
             fontWeight: 600,
             textTransform: 'none',
             whiteSpace: 'nowrap',
+            flexShrink: 0,
+            marginLeft: 'auto',
           }}
         >
           {action}
@@ -276,6 +284,14 @@ function LoadingState() {
 }
 
 function SummaryCard({ card, value, loading, onNavigate }) {
+  const CardIcon =
+    {
+      documentsNotReceived: DescriptionOutlined,
+      documentsInCustody: DescriptionOutlined,
+      clearancePending: HourglassEmptyOutlined,
+      tcsAwaitingPrincipalApproval: CheckCircleOutlineOutlined,
+    }[card.key] || DescriptionOutlined;
+
   return (
     <DashboardCard
       sx={{
@@ -291,16 +307,48 @@ function SummaryCard({ card, value, loading, onNavigate }) {
       }}
     >
       <Box>
-        <Typography
-          sx={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: COLORS.grey,
-            lineHeight: 1.5,
-          }}
+        <Stack
+          direction="row"
+          alignItems="flex-start"
+          justifyContent="space-between"
+          sx={{ width: '100%', gap: 1 }}
         >
-          {card.title}
-        </Typography>
+          <Typography
+            sx={{
+              minWidth: 0,
+              flex: 1,
+              maxWidth: 'none',
+              fontSize: 13,
+              fontWeight: 600,
+              color: COLORS.grey,
+              lineHeight: 1.5,
+            }}
+          >
+            {card.title}
+          </Typography>
+
+          <Box
+            sx={{
+              width: 40,
+              height: 40,
+              minWidth: 40,
+              flexShrink: 0,
+              borderRadius: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              bgcolor: card.color === COLORS.orange ? COLORS.softOrange : COLORS.softBlue,
+            }}
+          >
+            <CardIcon
+              sx={{
+                fontSize: 22,
+                color: card.color,
+                transform: 'none',
+              }}
+            />
+          </Box>
+        </Stack>
 
         <Typography
           sx={{
@@ -744,10 +792,11 @@ export default function DashboardPage() {
 
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          columnGap={1.5}
-          rowGap={1}
           sx={{
+            display: 'flex',
+            gap: { xs: 1, sm: 2 },
             position: { xs: 'static', md: 'absolute' },
+            width: { xs: '100%', sm: 'auto' },
             top: 0,
             right: 0,
             flexShrink: 0,
@@ -759,13 +808,27 @@ export default function DashboardPage() {
             startIcon={<AddOutlined />}
             onClick={() => navigate('/inward')}
             sx={{
-              minHeight: 42,
+              width: { xs: '100%', sm: 205 },
+              minWidth: { xs: '100%', sm: 205 },
+              height: 40,
               px: 2,
               borderRadius: '24px',
               borderColor: '#AEB5C1',
               color: COLORS.dark,
+              fontSize: 13,
               fontWeight: 600,
               textTransform: 'none',
+              justifyContent: 'flex-start',
+              whiteSpace: 'nowrap',
+              '& .MuiButton-startIcon': {
+                width: 20,
+                minWidth: 20,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginRight: 1,
+                marginLeft: 0,
+              },
               '&:hover': {
                 borderColor: COLORS.primary,
                 bgcolor: '#FFFDF9',
@@ -777,17 +840,30 @@ export default function DashboardPage() {
 
           <Button
             variant="contained"
-            endIcon={<ArrowForwardOutlined />}
+            startIcon={<ArrowForwardOutlined />}
             onClick={() => navigate('/handover')}
             sx={{
-              ml: { xs: 0, sm: '12px' },
-              minHeight: 42,
+              width: { xs: '100%', sm: 205 },
+              minWidth: { xs: '100%', sm: 205 },
+              height: 40,
               px: 2,
               borderRadius: '24px',
               bgcolor: COLORS.primary,
               boxShadow: 'none',
+              fontSize: 13,
               fontWeight: 600,
               textTransform: 'none',
+              justifyContent: 'flex-start',
+              whiteSpace: 'nowrap',
+              '& .MuiButton-startIcon': {
+                width: 20,
+                minWidth: 20,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginRight: 1,
+                marginLeft: 0,
+              },
               '&:hover': {
                 bgcolor: COLORS.primaryDark,
                 boxShadow: 'none',
@@ -976,7 +1052,12 @@ export default function DashboardPage() {
             borderBottom: `1px solid ${COLORS.line}`,
           }}
         >
-          <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+            sx={{ width: '100%', gap: 1 }}
+          >
             <SectionTitle>Recently issued TCs</SectionTitle>
 
             <Button

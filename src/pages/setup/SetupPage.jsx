@@ -25,6 +25,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNotify } from '@/hooks/useNotify';
 import { tcsApi } from '../../api/tcs';
 import { PERMISSIONS } from '../../constants/permissions';
+import PageHeader from '@/components/PageHeader';
 
 const setupTabs = [
   'Institute',
@@ -416,29 +417,10 @@ export default function SetupPage() {
       }}
     >
       <Box sx={{ maxWidth: 1440, mx: 'auto' }}>
-        <Typography
-          sx={{
-            fontSize: { xs: 24, md: 27 },
-            lineHeight: 1.2,
-            fontWeight: 850,
-            letterSpacing: '-0.6px',
-            color: '#111629',
-          }}
-        >
-          Setup
-        </Typography>
-
-        <Typography
-          sx={{
-            mt: 0.55,
-            mb: 2.1,
-            fontSize: 13,
-            color: '#687083',
-            fontWeight: 500,
-          }}
-        >
-          SSISM settings, managed by the SSISM Institute Admin. They do not affect SSEC.
-        </Typography>
+        <PageHeader
+          title="Setup"
+          subtitle="SSISM settings, managed by the SSISM Institute Admin. They do not affect SSEC."
+        />
 
         <Box sx={{ borderBottom: '1px solid #e5e7ed', mb: 2.2 }}>
           <Tabs

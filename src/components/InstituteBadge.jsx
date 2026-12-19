@@ -1,20 +1,28 @@
 import { Chip } from '@mui/material';
 import { instituteColor } from '@/theme';
 
-// The coloured institute short code (pink SSISM, blue-grey SSEC), so it is always clear
-// which institute's data is on screen.
+// Displays the institute identity using its configured institute colour.
 export default function InstituteBadge({ shortCode }) {
   const color = instituteColor(shortCode);
+
   return (
     <Chip
-      label={shortCode}
+      label={shortCode || 'Unknown'}
       size="small"
       sx={{
-        bgcolor: color.background,
+        height: 26,
+        borderRadius: '999px',
+        backgroundColor: color.background,
         color: color.text,
+        fontSize: '0.7rem',
         fontWeight: 700,
+        letterSpacing: '0.02em',
+        lineHeight: 1,
         cursor: 'inherit',
-        transition: 'none', // change colour instantly when the institute is switched
+        '& .MuiChip-label': {
+          px: 1.25,
+        },
+        transition: 'none',
       }}
     />
   );

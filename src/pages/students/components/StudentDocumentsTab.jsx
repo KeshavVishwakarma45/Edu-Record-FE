@@ -22,9 +22,29 @@ import {
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
 import AssignmentTurnedInOutlinedIcon from '@mui/icons-material/AssignmentTurnedInOutlined';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
+import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined';
+import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
+import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
+import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
+import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 
 import { handoverApi } from '@/api/handover';
 import { useNotify } from '@/hooks/useNotify';
+
+const COLORS = {
+  primary: '#3662E3',
+  navy: '#2741AE',
+  text: '#0B0F1D',
+  secondary: '#4D5562',
+  border: '#E6E8EC',
+  softBlue: '#EFF2FD',
+  background: '#FEFAF6',
+  softOrange: '#FBEEE4',
+  orange: '#E5873C',
+  white: '#FFFFFF',
+};
 
 const formatDate = (value) => {
   if (!value) return '—';
@@ -48,6 +68,170 @@ const formatFileSize = (size) => {
 
   return `${(size / 1024).toFixed(1)} KB`;
 };
+
+const getDocumentStatus = (status) => {
+  if (status === 'In custody') {
+    return { color: 'success', label: status };
+  }
+
+  if (status === 'Issued') {
+    return { color: 'info', label: status };
+  }
+
+  return { color: 'default', label: status || 'Unknown' };
+};
+
+const SectionHeading = ({ icon, title, subtitle, action }) => (
+  <Stack
+    direction={{ xs: 'column', sm: 'row' }}
+    justifyContent="space-between"
+    alignItems={{ xs: 'flex-start', sm: 'center' }}
+    spacing={1.5}
+    sx={{
+      width: '100%',
+      mb: 2.5,
+      display: 'grid',
+      gridTemplateColumns: { xs: '1fr', sm: '1fr auto' },
+      alignItems: 'center',
+    }}
+  >
+    <Stack direction="row" alignItems="center" spacing={1.5}>
+      <Box
+        sx={{
+          width: 40,
+          height: 40,
+          borderRadius: 2,
+          bgcolor: COLORS.softBlue,
+          color: COLORS.primary,
+          display: 'grid',
+          placeItems: 'center',
+          flexShrink: 0,
+        }}
+      >
+        {icon}
+      </Box>
+
+      <Box>
+        <Typography fontWeight={700} color={COLORS.text}>
+          {title}
+        </Typography>
+
+        {subtitle && (
+          <Typography variant="body2" color={COLORS.secondary} sx={{ mt: 0.25 }}>
+            {subtitle}
+          </Typography>
+        )}
+      </Box>
+    </Stack>
+
+    {action}
+  </Stack>
+);
+
+const EmptyState = ({ icon, title, description }) => (
+  <Box
+    sx={{
+      py: 5,
+      px: 2,
+      textAlign: 'center',
+      border: '1px dashed',
+      borderColor: COLORS.border,
+      borderRadius: 2.5,
+      bgcolor: '#FCFCFD',
+    }}
+  >
+    <Box
+      sx={{
+        width: 48,
+        height: 48,
+        borderRadius: 2,
+        bgcolor: COLORS.softBlue,
+        color: COLORS.primary,
+        display: 'grid',
+        placeItems: 'center',
+        mx: 'auto',
+        mb: 1.5,
+      }}
+    >
+      {icon}
+    </Box>
+
+    <Typography fontWeight={600} color={COLORS.text}>
+      {title}
+    </Typography>
+
+    <Typography variant="body2" color={COLORS.secondary} sx={{ mt: 0.5 }}>
+      {description}
+    </Typography>
+  </Box>
+);
+
+const FileUploadButton = ({ label, file, onChange, accept, disabled = false }) => (
+  <Stack spacing={1.25}>
+    <Button
+      component="label"
+      variant="outlined"
+      disabled={disabled}
+      startIcon={<UploadFileOutlinedIcon />}
+      sx={{
+        minHeight: 42,
+        width: 'fit-content',
+        maxWidth: '100%',
+        borderRadius: 5,
+        textTransform: 'none',
+        fontWeight: 600,
+        borderColor: COLORS.border,
+        color: COLORS.navy,
+        px: 2,
+      }}
+    >
+      {label}
+
+      <input hidden type="file" accept={accept} onChange={onChange} />
+    </Button>
+
+    {file && (
+      <Paper
+        variant="outlined"
+        sx={{
+          p: 1.5,
+          borderRadius: 2,
+          borderColor: COLORS.border,
+          bgcolor: '#FCFCFD',
+        }}
+      >
+        <Stack direction="row" alignItems="center" spacing={1.25}>
+          <Box
+            sx={{
+              width: 36,
+              height: 36,
+              borderRadius: 1.5,
+              bgcolor: COLORS.softBlue,
+              color: COLORS.primary,
+              display: 'grid',
+              placeItems: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <DescriptionOutlinedIcon fontSize="small" />
+          </Box>
+
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Typography variant="body2" fontWeight={600} noWrap>
+              {file.name}
+            </Typography>
+
+            <Typography variant="caption" color={COLORS.secondary}>
+              {formatFileSize(file.size)}
+            </Typography>
+          </Box>
+
+          <CheckCircleOutlineRoundedIcon color="success" fontSize="small" />
+        </Stack>
+      </Paper>
+    )}
+  </Stack>
+);
 
 const StudentDocumentsTab = ({ studentId, student, instituteId, canIssueHandover = true }) => {
   const notify = useNotify();
@@ -270,21 +454,18 @@ const StudentDocumentsTab = ({ studentId, student, instituteId, canIssueHandover
     setSubmitting(true);
 
     try {
-      // Step 1: Upload receiver photo
       const photoResult = await handoverApi.uploadReceiverPhoto(
         studentId,
         receiverPhoto,
         instituteId,
       );
 
-      // Step 2: Upload signed receipt
       const signatureResult = await handoverApi.uploadSignature(
         studentId,
         signedReceipt,
         instituteId,
       );
 
-      // Step 3: Submit hand-over
       const payload = {
         studentId,
         documentIds: selectedDocuments,
@@ -312,7 +493,7 @@ const StudentDocumentsTab = ({ studentId, student, instituteId, canIssueHandover
 
   if (!instituteId) {
     return (
-      <Alert severity="warning">
+      <Alert severity="warning" sx={{ borderRadius: 2 }}>
         Please select one institute before viewing student documents.
       </Alert>
     );
@@ -320,31 +501,58 @@ const StudentDocumentsTab = ({ studentId, student, instituteId, canIssueHandover
 
   return (
     <Box>
-      {/* Documents heading */}
-      <Box
-        display="flex"
+      {/* Page header */}
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
         justifyContent="space-between"
-        alignItems="center"
-        flexWrap="wrap"
-        gap={2}
-        sx={{ mb: 2 }}
+        alignItems={{ xs: 'stretch', sm: 'center' }}
+        spacing={2}
+        sx={{
+          width: '100%',
+          mb: 3,
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', sm: '1fr auto' },
+          alignItems: 'center',
+        }}
       >
         <Box>
-          <Typography variant="h6" fontWeight={600}>
+          <Typography
+            sx={{
+              fontSize: 20,
+              fontWeight: 700,
+              color: COLORS.text,
+            }}
+          >
             Student Documents
           </Typography>
 
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color={COLORS.secondary} sx={{ mt: 0.5 }}>
             View document status and manage student hand-over.
           </Typography>
         </Box>
 
-        <Stack direction="row" spacing={1} flexWrap="wrap">
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1.25}
+          sx={{
+            justifySelf: { xs: 'stretch', sm: 'end' },
+            alignItems: { xs: 'stretch', sm: 'center' },
+          }}
+        >
           <Button
             variant="outlined"
             startIcon={<RefreshOutlinedIcon />}
-            onClick={refreshData}
+            onClick={() => refreshData()}
             disabled={loading || historyLoading}
+            sx={{
+              minWidth: 112,
+              height: 40,
+              borderRadius: 5,
+              textTransform: 'none',
+              fontWeight: 600,
+              borderColor: COLORS.border,
+              color: COLORS.navy,
+            }}
           >
             Refresh
           </Button>
@@ -354,241 +562,517 @@ const StudentDocumentsTab = ({ studentId, student, instituteId, canIssueHandover
             startIcon={<AssignmentTurnedInOutlinedIcon />}
             onClick={handleOpenHandover}
             disabled={!canIssueHandover || eligibleDocuments.length === 0 || loading}
+            sx={{
+              minWidth: 190,
+              height: 40,
+              borderRadius: 5,
+              textTransform: 'none',
+              fontWeight: 600,
+              boxShadow: 'none',
+              bgcolor: COLORS.primary,
+              '&:hover': {
+                bgcolor: COLORS.navy,
+                boxShadow: 'none',
+              },
+            }}
           >
             Hand-over Documents
           </Button>
         </Stack>
-      </Box>
+      </Stack>
 
       {!canIssueHandover && (
-        <Alert severity="info" sx={{ mb: 2 }}>
+        <Alert severity="info" sx={{ mb: 2.5, borderRadius: 2 }}>
           You do not have permission to issue student documents.
         </Alert>
       )}
 
-      {/* Documents list */}
-      <Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
-        <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-          Document Register
-        </Typography>
+      {/* Document register */}
+      <Paper
+        variant="outlined"
+        sx={{
+          p: { xs: 2, sm: 2.5 },
+          mb: 3,
+          borderRadius: 3,
+          borderColor: COLORS.border,
+          bgcolor: COLORS.white,
+        }}
+      >
+        <SectionHeading
+          icon={<DescriptionOutlinedIcon />}
+          title="Document Register"
+          subtitle="View issued documents and their current custody status."
+          action={
+            !loading && !error && documents.length > 0 ? (
+              <Chip
+                label={`${documents.length} ${documents.length === 1 ? 'Document' : 'Documents'}`}
+                size="small"
+                sx={{
+                  bgcolor: COLORS.softBlue,
+                  color: COLORS.navy,
+                  fontWeight: 600,
+                  borderRadius: 5,
+                }}
+              />
+            ) : null
+          }
+        />
 
         {loading ? (
-          <Box display="flex" justifyContent="center" py={4}>
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 5 }}>
             <CircularProgress size={28} />
           </Box>
         ) : error ? (
           <Alert
             severity="error"
             action={
-              <Button color="inherit" size="small" onClick={loadDocuments}>
+              <Button color="inherit" size="small" onClick={() => loadDocuments()}>
                 Retry
               </Button>
             }
+            sx={{ borderRadius: 2 }}
           >
             {error}
           </Alert>
         ) : documents.length === 0 ? (
-          <Alert severity="info">No document records are available for this student.</Alert>
+          <EmptyState
+            icon={<FolderOpenOutlinedIcon />}
+            title="No documents available"
+            description="No document records are available for this student yet."
+          />
         ) : (
           <Stack spacing={1.5}>
-            {documents.map((document) => (
-              <Paper key={document.documentId} variant="outlined" sx={{ p: 2 }}>
-                <Box
-                  display="flex"
-                  justifyContent="space-between"
-                  alignItems="flex-start"
-                  gap={2}
-                  flexWrap="wrap"
+            {documents.map((document) => {
+              const status = getDocumentStatus(document.status);
+
+              return (
+                <Paper
+                  key={document.documentId}
+                  variant="outlined"
+                  sx={{
+                    p: { xs: 1.75, sm: 2 },
+                    borderRadius: 2.5,
+                    borderColor: COLORS.border,
+                    transition: 'border-color 0.2s, background-color 0.2s',
+                    '&:hover': {
+                      borderColor: '#C8D3F5',
+                      bgcolor: '#FCFCFF',
+                    },
+                  }}
                 >
-                  <Box sx={{ flex: 1, minWidth: 180 }}>
-                    <Typography fontWeight={600}>{document.documentName}</Typography>
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    justifyContent="space-between"
+                    alignItems={{ xs: 'stretch', sm: 'flex-start' }}
+                    spacing={2}
+                  >
+                    <Stack direction="row" spacing={1.5} sx={{ minWidth: 0, flex: 1 }}>
+                      <Box
+                        sx={{
+                          width: 40,
+                          height: 40,
+                          borderRadius: 2,
+                          bgcolor: COLORS.softBlue,
+                          color: COLORS.primary,
+                          display: 'grid',
+                          placeItems: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <DescriptionOutlinedIcon />
+                      </Box>
 
-                    <Typography variant="body2" color="text.secondary">
-                      Type: {document.documentType || '—'}
-                    </Typography>
+                      <Box sx={{ minWidth: 0, flex: 1 }}>
+                        <Typography
+                          fontWeight={700}
+                          color={COLORS.text}
+                          sx={{ overflowWrap: 'anywhere' }}
+                        >
+                          {document.documentName}
+                        </Typography>
 
-                    <Typography variant="body2" color="text.secondary">
-                      Document Number: {document.documentNumber || '—'}
-                    </Typography>
+                        <Stack
+                          direction={{ xs: 'column', sm: 'row' }}
+                          spacing={{ xs: 0.5, sm: 2 }}
+                          flexWrap="wrap"
+                          sx={{ mt: 0.75 }}
+                        >
+                          <Typography variant="body2" color={COLORS.secondary}>
+                            Type: {document.documentType || '—'}
+                          </Typography>
 
-                    <Typography variant="body2" color="text.secondary">
-                      Issue Date: {formatDate(document.issueDate)}
-                    </Typography>
-                  </Box>
+                          <Typography variant="body2" color={COLORS.secondary}>
+                            Number: {document.documentNumber || '—'}
+                          </Typography>
 
-                  <Chip
-                    label={document.status || 'Unknown'}
-                    color={
-                      document.status === 'In custody'
-                        ? 'success'
-                        : document.status === 'Issued'
-                          ? 'info'
-                          : 'default'
-                    }
-                    variant="outlined"
-                  />
-                </Box>
-              </Paper>
-            ))}
+                          <Typography variant="body2" color={COLORS.secondary}>
+                            Issue Date: {formatDate(document.issueDate)}
+                          </Typography>
+                        </Stack>
+                      </Box>
+                    </Stack>
+
+                    <Chip
+                      label={status.label}
+                      color={status.color}
+                      variant="outlined"
+                      sx={{
+                        height: 28,
+                        borderRadius: 5,
+                        fontWeight: 600,
+                        alignSelf: { xs: 'flex-start', sm: 'flex-start' },
+                      }}
+                    />
+                  </Stack>
+                </Paper>
+              );
+            })}
           </Stack>
         )}
       </Paper>
 
-      {/* Handover history */}
-      <Paper variant="outlined" sx={{ p: 2 }}>
-        <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-          Hand-over History
-        </Typography>
+      {/* Hand-over history */}
+      <Paper
+        variant="outlined"
+        sx={{
+          p: { xs: 2, sm: 2.5 },
+          borderRadius: 3,
+          borderColor: COLORS.border,
+          bgcolor: COLORS.white,
+        }}
+      >
+        <SectionHeading
+          icon={<HistoryOutlinedIcon />}
+          title="Hand-over History"
+          subtitle="Track previously completed student document hand-overs."
+          action={
+            !historyLoading && history.length > 0 ? (
+              <Chip
+                label={`${history.length} Records`}
+                size="small"
+                sx={{
+                  bgcolor: COLORS.softBlue,
+                  color: COLORS.navy,
+                  fontWeight: 600,
+                  borderRadius: 5,
+                }}
+              />
+            ) : null
+          }
+        />
 
         {historyLoading ? (
-          <Box display="flex" justifyContent="center" py={2}>
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
             <CircularProgress size={24} />
           </Box>
         ) : history.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
-            No hand-over history found for this student.
-          </Typography>
+          <EmptyState
+            icon={<HistoryOutlinedIcon />}
+            title="No hand-over history"
+            description="Completed hand-over records will appear here."
+          />
         ) : (
           <Stack spacing={2}>
-            {history.map((item) => (
+            {history.map((item, index) => (
               <Box key={item.handoverId}>
-                <Box display="flex" justifyContent="space-between" flexWrap="wrap" gap={1}>
-                  <Typography fontWeight={600}>{item.receiverName}</Typography>
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  justifyContent="space-between"
+                  alignItems={{ xs: 'flex-start', sm: 'center' }}
+                  spacing={1}
+                  sx={{ mb: 1.5 }}
+                >
+                  <Stack direction="row" alignItems="center" spacing={1.25}>
+                    <Box
+                      sx={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 2,
+                        bgcolor: COLORS.softBlue,
+                        color: COLORS.primary,
+                        display: 'grid',
+                        placeItems: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <PersonOutlineOutlinedIcon fontSize="small" />
+                    </Box>
 
-                  <Chip size="small" label={item.status} color="success" variant="outlined" />
-                </Box>
+                    <Box>
+                      <Typography fontWeight={700} color={COLORS.text}>
+                        {item.receiverName}
+                      </Typography>
 
-                <Typography variant="body2" color="text.secondary">
-                  Date: {formatDate(item.handoverDate)}
-                </Typography>
+                      <Typography variant="caption" color={COLORS.secondary}>
+                        Issued by: {item.issuingStaffName || '—'}
+                      </Typography>
+                    </Box>
+                  </Stack>
 
-                <Typography variant="body2" color="text.secondary">
-                  Issued by: {item.issuingStaffName || '—'}
-                </Typography>
+                  <Chip
+                    size="small"
+                    label={item.status}
+                    color="success"
+                    variant="outlined"
+                    sx={{ fontWeight: 600, borderRadius: 5 }}
+                  />
+                </Stack>
 
-                <Typography variant="body2" color="text.secondary">
-                  Documents:{' '}
-                  {item.documents
-                    ?.map((document) => document.documentName)
-                    .filter(Boolean)
-                    .join(', ') || '—'}
-                </Typography>
+                <Stack spacing={1} sx={{ pl: { xs: 0, sm: 6.5 } }}>
+                  <Stack direction="row" alignItems="center" spacing={1}>
+                    <CalendarTodayOutlinedIcon sx={{ fontSize: 16, color: COLORS.secondary }} />
 
-                <Divider sx={{ mt: 1.5 }} />
+                    <Typography variant="body2" color={COLORS.secondary}>
+                      Date: {formatDate(item.handoverDate)}
+                    </Typography>
+                  </Stack>
+
+                  <Box>
+                    <Typography variant="body2" fontWeight={600} color={COLORS.text}>
+                      Documents handed over
+                    </Typography>
+
+                    <Typography
+                      variant="body2"
+                      color={COLORS.secondary}
+                      sx={{ mt: 0.25, overflowWrap: 'anywhere' }}
+                    >
+                      {item.documents
+                        ?.map((document) => document.documentName)
+                        .filter(Boolean)
+                        .join(', ') || '—'}
+                    </Typography>
+                  </Box>
+                </Stack>
+
+                {index !== history.length - 1 && (
+                  <Divider sx={{ mt: 2, borderColor: COLORS.border }} />
+                )}
               </Box>
             ))}
           </Stack>
         )}
       </Paper>
 
-      {/* Handover dialog */}
-      <Dialog open={handoverOpen} onClose={handleCloseHandover} fullWidth maxWidth="sm">
-        <DialogTitle>Hand-over Student Documents</DialogTitle>
+      {/* Hand-over dialog */}
+      <Dialog
+        open={handoverOpen}
+        onClose={handleCloseHandover}
+        fullWidth
+        maxWidth="sm"
+        PaperProps={{
+          sx: {
+            borderRadius: 3,
+            overflow: 'hidden',
+          },
+        }}
+      >
+        <DialogTitle
+          sx={{
+            px: 3,
+            py: 2.5,
+            borderBottom: `1px solid ${COLORS.border}`,
+          }}
+        >
+          <Stack direction="row" alignItems="center" spacing={1.5}>
+            <Box
+              sx={{
+                width: 40,
+                height: 40,
+                borderRadius: 2,
+                bgcolor: COLORS.softBlue,
+                color: COLORS.primary,
+                display: 'grid',
+                placeItems: 'center',
+              }}
+            >
+              <AssignmentTurnedInOutlinedIcon />
+            </Box>
 
-        <DialogContent dividers>
-          <Stack spacing={2}>
-            <Alert severity="info">
+            <Box>
+              <Typography fontWeight={700} fontSize={18} color={COLORS.text}>
+                Hand-over Student Documents
+              </Typography>
+
+              <Typography variant="caption" color={COLORS.secondary}>
+                Complete the details to issue selected documents.
+              </Typography>
+            </Box>
+          </Stack>
+        </DialogTitle>
+
+        <DialogContent dividers sx={{ px: 3, py: 2.5 }}>
+          <Stack spacing={2.5}>
+            <Alert severity="info" sx={{ borderRadius: 2 }}>
               Select one or more documents that are currently in custody.
             </Alert>
 
-            <Typography fontWeight={600}>Select Documents</Typography>
+            {/* Document selection */}
+            <Box>
+              <Typography fontWeight={700} color={COLORS.text} sx={{ mb: 1.5 }}>
+                1. Select Documents
+              </Typography>
 
-            {eligibleDocuments.length === 0 ? (
-              <Alert severity="warning">No documents are currently eligible for hand-over.</Alert>
-            ) : (
-              <Stack spacing={1}>
-                {eligibleDocuments.map((document) => (
-                  <Paper key={document.documentId} variant="outlined" sx={{ px: 1.5, py: 0.5 }}>
-                    <FormControlLabel
-                      control={
-                        <Checkbox
-                          checked={selectedDocuments.includes(document.documentId)}
-                          onChange={() => handleDocumentSelect(document.documentId)}
-                        />
-                      }
-                      label={
-                        <Box>
-                          <Typography fontWeight={500}>{document.documentName}</Typography>
+              {eligibleDocuments.length === 0 ? (
+                <Alert severity="warning" sx={{ borderRadius: 2 }}>
+                  No documents are currently eligible for hand-over.
+                </Alert>
+              ) : (
+                <Stack spacing={1}>
+                  {eligibleDocuments.map((document) => (
+                    <Paper
+                      key={document.documentId}
+                      variant="outlined"
+                      sx={{
+                        px: 1.5,
+                        py: 1,
+                        borderRadius: 2,
+                        borderColor: selectedDocuments.includes(document.documentId)
+                          ? COLORS.primary
+                          : COLORS.border,
+                        bgcolor: selectedDocuments.includes(document.documentId)
+                          ? '#F7F8FF'
+                          : COLORS.white,
+                        transition: 'all 0.2s',
+                      }}
+                    >
+                      <FormControlLabel
+                        sx={{ width: '100%', m: 0 }}
+                        control={
+                          <Checkbox
+                            checked={selectedDocuments.includes(document.documentId)}
+                            onChange={() => handleDocumentSelect(document.documentId)}
+                          />
+                        }
+                        label={
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography fontWeight={600} color={COLORS.text}>
+                              {document.documentName}
+                            </Typography>
 
-                          <Typography variant="caption" color="text.secondary">
-                            {document.documentType}
-                          </Typography>
-                        </Box>
-                      }
-                    />
-                  </Paper>
-                ))}
+                            <Typography variant="caption" color={COLORS.secondary}>
+                              {document.documentType || 'Document'}
+                            </Typography>
+                          </Box>
+                        }
+                      />
+                    </Paper>
+                  ))}
+                </Stack>
+              )}
+            </Box>
+
+            <Divider />
+
+            {/* Receiver details */}
+            <Box>
+              <Typography fontWeight={700} color={COLORS.text} sx={{ mb: 1.5 }}>
+                2. Receiver Details
+              </Typography>
+
+              <Stack spacing={2}>
+                <TextField
+                  label="Receiver Name"
+                  value={receiverName}
+                  onChange={(event) => setReceiverName(event.target.value)}
+                  fullWidth
+                  required
+                  size="small"
+                  InputProps={{
+                    startAdornment: (
+                      <PersonOutlineOutlinedIcon
+                        sx={{ color: COLORS.secondary, mr: 1, fontSize: 20 }}
+                      />
+                    ),
+                  }}
+                />
+
+                <TextField
+                  label="Receiver Mobile"
+                  value={receiverMobile}
+                  onChange={(event) => setReceiverMobile(event.target.value)}
+                  fullWidth
+                  required
+                  size="small"
+                  inputProps={{ maxLength: 10 }}
+                  InputProps={{
+                    startAdornment: (
+                      <PhoneOutlinedIcon sx={{ color: COLORS.secondary, mr: 1, fontSize: 20 }} />
+                    ),
+                  }}
+                />
               </Stack>
-            )}
+            </Box>
 
             <Divider />
 
-            <Typography fontWeight={600}>Receiver Details</Typography>
+            {/* Receiver photo */}
+            <Box>
+              <Typography fontWeight={700} color={COLORS.text} sx={{ mb: 1.5 }}>
+                3. Receiver Photo
+              </Typography>
 
-            <TextField
-              label="Receiver Name"
-              value={receiverName}
-              onChange={(event) => setReceiverName(event.target.value)}
-              fullWidth
-              required
-            />
+              <Typography variant="body2" color={COLORS.secondary} sx={{ mb: 1.5 }}>
+                Upload a JPG or PNG image. Maximum file size: 2 MB.
+              </Typography>
 
-            <TextField
-              label="Receiver Mobile"
-              value={receiverMobile}
-              onChange={(event) => setReceiverMobile(event.target.value)}
-              fullWidth
-              required
-              inputProps={{ maxLength: 10 }}
-            />
-
-            <Divider />
-
-            <Typography fontWeight={600}>Receiver Photo</Typography>
-
-            <Button component="label" variant="outlined" startIcon={<UploadFileOutlinedIcon />}>
-              Upload Receiver Photo
-              <input
-                hidden
-                type="file"
-                accept="image/jpeg,image/png"
+              <FileUploadButton
+                label="Upload Receiver Photo"
+                file={receiverPhoto}
                 onChange={handlePhotoChange}
+                accept="image/jpeg,image/png"
+                disabled={submitting}
               />
-            </Button>
+            </Box>
 
-            {receiverPhoto && (
-              <Typography variant="body2" color="success.main">
-                {receiverPhoto.name} ({formatFileSize(receiverPhoto.size)})
+            <Divider />
+
+            {/* Signed receipt */}
+            <Box>
+              <Typography fontWeight={700} color={COLORS.text} sx={{ mb: 1.5 }}>
+                4. Signed Receipt / Signature
               </Typography>
-            )}
 
-            <Typography fontWeight={600}>Signed Receipt / Signature</Typography>
+              <Typography variant="body2" color={COLORS.secondary} sx={{ mb: 1.5 }}>
+                Accepted formats: JPG, PNG, WEBP or PDF.
+              </Typography>
 
-            <Button component="label" variant="outlined" startIcon={<UploadFileOutlinedIcon />}>
-              Upload Signed Receipt
-              <input
-                hidden
-                type="file"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
+              <FileUploadButton
+                label="Upload Signed Receipt"
+                file={signedReceipt}
                 onChange={handleSignatureChange}
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                disabled={submitting}
               />
-            </Button>
+            </Box>
 
-            {signedReceipt && (
-              <Typography variant="body2" color="success.main">
-                {signedReceipt.name} ({formatFileSize(signedReceipt.size)})
-              </Typography>
-            )}
-
-            <Alert severity="warning">
+            <Alert severity="warning" sx={{ borderRadius: 2 }}>
               Once submitted, selected documents will be marked as Issued. This hand-over cannot be
               edited or deleted.
             </Alert>
           </Stack>
         </DialogContent>
 
-        <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={handleCloseHandover} disabled={submitting}>
+        <DialogActions
+          sx={{
+            px: 3,
+            py: 2,
+            gap: 1,
+            borderTop: `1px solid ${COLORS.border}`,
+          }}
+        >
+          <Button
+            onClick={handleCloseHandover}
+            disabled={submitting}
+            sx={{
+              minWidth: 90,
+              height: 40,
+              borderRadius: 5,
+              textTransform: 'none',
+              fontWeight: 600,
+              color: COLORS.secondary,
+            }}
+          >
             Cancel
           </Button>
 
@@ -598,8 +1082,21 @@ const StudentDocumentsTab = ({ studentId, student, instituteId, canIssueHandover
             disabled={
               submitting || selectedDocuments.length === 0 || !receiverPhoto || !signedReceipt
             }
+            sx={{
+              minWidth: 175,
+              height: 40,
+              borderRadius: 5,
+              textTransform: 'none',
+              fontWeight: 600,
+              bgcolor: COLORS.primary,
+              boxShadow: 'none',
+              '&:hover': {
+                bgcolor: COLORS.navy,
+                boxShadow: 'none',
+              },
+            }}
           >
-            {submitting ? <CircularProgress size={22} color="inherit" /> : 'Complete Hand-over'}
+            {submitting ? <CircularProgress size={21} color="inherit" /> : 'Complete Hand-over'}
           </Button>
         </DialogActions>
       </Dialog>
