@@ -9,6 +9,9 @@ export const inwardApi = {
       })
       .then(unwrapList),
 
+  universities: (instituteId) =>
+    api.get('/inward-batches/universities', inInstitute(instituteId)).then(unwrap),
+
   create: (data, instituteId) =>
     api.post('/inward-batches', data, inInstitute(instituteId)).then(unwrap),
 

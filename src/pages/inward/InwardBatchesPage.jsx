@@ -38,7 +38,6 @@ import FormTextField from '@/components/form/FormTextField';
 import FormDateField from '@/components/form/FormDateField';
 
 import { inwardApi } from '@/api/inward';
-import { organisationApi } from '@/api/organisation';
 import { coursesApi } from '@/api/courses';
 
 import { useAuth } from '@/hooks/useAuth';
@@ -226,6 +225,60 @@ function CourseField() {
   );
 }
 
+function UniversityField() {
+  const { control, setValue } = useFormContext();
+  const instituteId = useWatch({ control, name: 'instituteId' });
+
+  const [options, setOptions] = useReactState([]);
+  const [loading, setLoading] = useReactState(false);
+  const [error, setError] = useReactState('');
+
+  useReactEffect(() => {
+    let active = true;
+
+    setValue('universityId', '');
+
+    const load = async () => {
+      if (!instituteId) {
+        setOptions([]);
+        return;
+      }
+
+      setLoading(true);
+      setError('');
+
+      try {
+        const result = await inwardApi.universities(instituteId);
+
+        if (active) setOptions(result || []);
+      } catch (err) {
+        if (active) {
+          setOptions([]);
+          setError(err?.message || 'Unable to load universities');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    load();
+
+    return () => {
+      active = false;
+    };
+  }, [instituteId, setValue]);
+
+  return (
+    <FormSelect
+      name="universityId"
+      label="University"
+      options={options}
+      disabled={!instituteId || loading}
+      helperText={error || (loading ? 'Loading universities...' : '')}
+    />
+  );
+}
+
 function StatCard({ label, value, color = 'text.primary' }) {
   return (
     <Box sx={{ minWidth: 0 }}>
@@ -299,8 +352,6 @@ export default function InwardBatchesPage() {
 
   const [batchCounts, setBatchCounts] = useState({});
   const [courseNames, setCourseNames] = useState({});
-  const [universityOptions, setUniversityOptions] = useState([]);
-  const [universityLoading, setUniversityLoading] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -369,30 +420,6 @@ export default function InwardBatchesPage() {
     setMissingRows(getRows(missingResult));
     list.reload();
   }, [selectedBatch, batchInstituteId, list]);
-
-  useEffect(() => {
-    let active = true;
-
-    const loadUniversities = async () => {
-      setUniversityLoading(true);
-
-      try {
-        const result = await organisationApi.universities();
-
-        if (active) setUniversityOptions(result || []);
-      } catch (error) {
-        if (active) notify.error(error);
-      } finally {
-        if (active) setUniversityLoading(false);
-      }
-    };
-
-    loadUniversities();
-
-    return () => {
-      active = false;
-    };
-  }, [notify]);
 
   useEffect(() => {
     let active = true;
@@ -559,7 +586,7 @@ export default function InwardBatchesPage() {
       : String(values.receivedDate || '').slice(0, 10);
 
     const payload = {
-      universityId: values.universityId,
+      ...(values.universityId ? { universityId: values.universityId } : {}),
       courseId: values.courseId,
       examTerm: values.examTerm.trim(),
       examSession: {
@@ -1272,13 +1299,7 @@ export default function InwardBatchesPage() {
           rules={{ required: 'Select an institute' }}
         />
 
-        <FormSelect
-          name="universityId"
-          label="University"
-          options={universityOptions}
-          disabled={universityLoading}
-          rules={{ required: 'Select a university' }}
-        />
+        <UniversityField />
 
         <CourseField />
 
