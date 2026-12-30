@@ -21,6 +21,7 @@ import { useList } from '@/hooks/useList';
 import { useRequest } from '@/hooks/useRequest';
 import { useNotify } from '@/hooks/useNotify';
 import { useAuth } from '@/hooks/useAuth';
+import { PERMISSIONS } from '@/constants/permissions';
 
 // Backend reason codes and their readable labels
 const REASON_OPTIONS = [
@@ -120,7 +121,8 @@ const columns = [
 
 export default function ReportsPage() {
   const notify = useNotify();
-  const { selectedInstitute } = useAuth();
+  const { selectedInstitute, can } = useAuth();
+  const canManageInward = can(PERMISSIONS.INWARD_MANAGE);
 
   const list = useList(reportsApi.notReceived, {
     sort: '-createdAt',
@@ -229,13 +231,15 @@ export default function ReportsPage() {
     }
   };
 
-  const rowActions = [
-    {
-      label: 'Update Follow-up',
-      icon: EditOutlinedIcon,
-      onClick: openEdit,
-    },
-  ];
+  const rowActions = canManageInward
+    ? [
+        {
+          label: 'Update Follow-up',
+          icon: EditOutlinedIcon,
+          onClick: openEdit,
+        },
+      ]
+    : [];
 
   return (
     <>

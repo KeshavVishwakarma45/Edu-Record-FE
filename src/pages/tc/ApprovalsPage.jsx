@@ -62,6 +62,9 @@ const getStatusLabel = (status) =>
     ? 'Awaiting approval'
     : status || 'Unknown';
 
+const getRowInstituteId = (record, fallback) =>
+  record?.instituteId?._id || record?.instituteId || fallback;
+
 export default function ApprovalsPage() {
   const notify = useNotify();
   const { can, selectedInstitute } = useAuth();
@@ -99,18 +102,19 @@ export default function ApprovalsPage() {
   const records = list.rows || [];
 
   const selectedRecord = records.find((record) => record._id === selectedRecordId) || null;
+  const activeInstituteId = getRowInstituteId(selectedRecord, instituteId);
 
   const busy = approveRequest.loading || rejectRequest.loading;
 
   const detailsLoading = Boolean(
-    selectedRecord?._id && instituteId && detailsState.recordId !== selectedRecord._id,
+    selectedRecord?._id && activeInstituteId && detailsState.recordId !== selectedRecord._id,
   );
 
   const student = detailsState.recordId === selectedRecord?._id ? detailsState.data : null;
 
   // Load selected student's complete TC details
   useEffect(() => {
-    if (!selectedRecord?._id || !instituteId) {
+    if (!selectedRecord?._id || !activeInstituteId) {
       return undefined;
     }
 
@@ -118,7 +122,7 @@ export default function ApprovalsPage() {
 
     const loadDetails = async () => {
       try {
-        const result = await tcsApi.getById(selectedRecord._id, instituteId);
+        const result = await tcsApi.getById(selectedRecord._id, activeInstituteId);
 
         if (!cancelled) {
           const tc = result?.tc || result;
@@ -129,6 +133,9 @@ export default function ApprovalsPage() {
               ...tc,
               student: result?.student || tc?.student,
               course: result?.course || tc?.course,
+              result: result?.result || null,
+              resultAvailable: result?.resultAvailable ?? false,
+              warnings: result?.warnings || [],
               academicDetails: result?.academicDetails || null,
               clearanceSummary: result?.clearanceSummary || null,
             },
@@ -151,7 +158,7 @@ export default function ApprovalsPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedRecord?._id, instituteId, notify]);
+  }, [selectedRecord?._id, activeInstituteId, notify]);
 
   // Open a student's approval details
   const handleSelectStudent = (record) => {
@@ -177,7 +184,7 @@ export default function ApprovalsPage() {
 
   // Preview TC template
   const handlePreview = async () => {
-    if (!selectedRecord?._id || !instituteId) {
+    if (!selectedRecord?._id || !activeInstituteId) {
       notify.error('Please select a TC application and institute first.');
       return;
     }
@@ -188,7 +195,7 @@ export default function ApprovalsPage() {
     setPreviewLoading(true);
 
     try {
-      const html = await tcsApi.getPreview(selectedRecord._id, instituteId);
+      const html = await tcsApi.getPreview(selectedRecord._id, activeInstituteId);
 
       if (typeof html !== 'string' || !html.trim()) {
         throw new Error('The template preview response is empty.');
@@ -214,12 +221,12 @@ export default function ApprovalsPage() {
 
   // Approve TC
   const handleApprove = async () => {
-    if (!student?._id || !canApprove || !instituteId) {
+    if (!student?._id || !canApprove || !activeInstituteId) {
       return;
     }
 
     try {
-      const result = await approveRequest.run(student._id, instituteId);
+      const result = await approveRequest.run(student._id, activeInstituteId);
 
       const approvedTC = result?.tc || result;
 
@@ -244,7 +251,7 @@ export default function ApprovalsPage() {
 
   // Send TC back to clerk
   const handleSendBack = async () => {
-    if (!student?._id || !canApprove || !instituteId) {
+    if (!student?._id || !canApprove || !activeInstituteId) {
       return;
     }
 
@@ -261,7 +268,7 @@ export default function ApprovalsPage() {
     }
 
     try {
-      await rejectRequest.run(student._id, trimmedReason, instituteId);
+      await rejectRequest.run(student._id, trimmedReason, activeInstituteId);
 
       notify.success('TC sent back to the clerk successfully.');
 
@@ -460,7 +467,7 @@ export default function ApprovalsPage() {
               <Button
                 variant="outlined"
                 onClick={handlePreview}
-                disabled={!instituteId || previewLoading}
+                disabled={!activeInstituteId || previewLoading}
               >
                 Preview TC Template
               </Button>
@@ -524,10 +531,47 @@ export default function ApprovalsPage() {
 
                     <DetailItem label="Course" value={student.course?.name} />
 
+                    <DetailItem label="Physical TC No. (Book Serial)" value={student.bookSerial} />
+
                     <DetailItem label="Reason for Leaving" value={student.reasonForLeaving} />
 
                     <DetailItem label="Conduct" value={student.conduct} />
+
+                    <DetailItem label="Last Fees Paid" value={student.lastFeesPaid} />
+
+                    <DetailItem
+                      label="Last Fees Paid Date"
+                      value={formatDate(student.lastFeesPaidDate)}
+                    />
+
+                    <DetailItem label="Pending Fees" value={student.pendingFees} />
+
+                    <DetailItem label="Last Examination" value={student.result?.lastExamination} />
+
+                    <DetailItem label="Result Status" value={student.result?.resultStatus} />
+
+                    <DetailItem label="Division" value={student.result?.division} />
+
+                    <DetailItem
+                      label="CGPA"
+                      value={
+                        student.result?.cgpa !== null && student.result?.cgpa !== undefined
+                          ? String(student.result.cgpa)
+                          : ''
+                      }
+                    />
+
+                    <DetailItem
+                      label="Date of Result"
+                      value={formatDate(student.result?.resultDate)}
+                    />
                   </Box>
+
+                  {Array.isArray(student.warnings) && student.warnings.length > 0 && (
+                    <Alert severity="warning" sx={{ mt: 2 }}>
+                      {student.warnings.join(' ')}
+                    </Alert>
+                  )}
 
                   <Divider sx={{ my: 2 }} />
 
@@ -588,7 +632,7 @@ export default function ApprovalsPage() {
                       color="success"
                       size="large"
                       onClick={handleApprove}
-                      disabled={busy || detailsLoading || !instituteId}
+                      disabled={busy || detailsLoading || !activeInstituteId}
                       sx={{ mb: 1.5 }}
                     >
                       {approveRequest.loading ? 'Approving...' : 'Approve and Lock TC'}
@@ -600,7 +644,7 @@ export default function ApprovalsPage() {
                       color="error"
                       size="large"
                       onClick={() => setSendBackOpen(true)}
-                      disabled={busy || detailsLoading || !instituteId}
+                      disabled={busy || detailsLoading || !activeInstituteId}
                     >
                       Send Back to TC Clerk
                     </Button>

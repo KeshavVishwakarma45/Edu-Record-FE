@@ -29,7 +29,6 @@ import StudentResultsTab from './components/StudentResultsTab';
 import StudentDocumentsTab from './components/StudentDocumentsTab';
 import StudentClearanceTab from './components/StudentClearanceTab';
 import StudentTCTab from './components/StudentTCTab';
-import StudentHistoryTab from './components/StudentHistoryTab';
 
 const MAX_PHOTO_SIZE = 2 * 1024 * 1024;
 
@@ -65,8 +64,6 @@ const validateAdmissionDate = (value, formValues) => {
   return value >= formValues.dob || 'Admission date cannot be before date of birth';
 };
 
-const tabs = ['Results', 'Documents', 'Clearance', 'TC', 'History'];
-
 const sectionHeadingSx = {
   gridColumn: '1 / -1',
   fontSize: 13,
@@ -86,10 +83,20 @@ const StudentProfilePage = () => {
 
   const canReadStudent = can(PERMISSIONS.STUDENT_READ);
   const canWriteStudent = can(PERMISSIONS.STUDENT_WRITE);
+  const canStartTC = can(PERMISSIONS.TC_APPLY) && !isSuperAdmin;
 
   const canIssueHandover = can(PERMISSIONS.HANDOVER_ISSUE) && !isSuperAdmin;
 
+  const visibleTabs = [
+    ...(can(PERMISSIONS.STUDENT_READ) && can(PERMISSIONS.INWARD_READ) ? ['Results'] : []),
+    ...(can(PERMISSIONS.HANDOVER_VIEW) ? ['Documents'] : []),
+    ...(can(PERMISSIONS.CLEARANCE_VIEW) || can(PERMISSIONS.TC_APPLY) ? ['Clearance'] : []),
+    ...(can(PERMISSIONS.TC_READ) || can(PERMISSIONS.TC_APPLY) ? ['TC'] : []),
+  ];
+
   const [activeTab, setActiveTab] = useState(0);
+  const safeActiveTab = activeTab < visibleTabs.length ? activeTab : 0;
+  const activeTabLabel = visibleTabs[safeActiveTab] ?? '';
   const [student, setStudent] = useState(null);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -157,7 +164,7 @@ const StudentProfilePage = () => {
         );
 
         if (isActive) {
-          setCourses(Array.isArray(result) ? result : []);
+          setCourses(Array.isArray(result?.rows) ? result.rows : []);
         }
       } catch (loadError) {
         if (isActive) {
@@ -428,129 +435,141 @@ const StudentProfilePage = () => {
               student={student}
               courses={courses}
               canWrite={canWriteStudent && Boolean(instituteId)}
+              canStartTC={canStartTC && Boolean(instituteId)}
               photoUploading={photoUploading}
               onPhotoChange={handlePhotoChange}
               onEdit={() => setEditOpen(true)}
-              onStartTC={() => setActiveTab(3)}
+              onStartTC={
+                canStartTC
+                  ? () => navigate(`/tc/applications/new?studentId=${student._id}`)
+                  : undefined
+              }
               onDelete={() => setDeleteOpen(true)}
             />
           </Box>
 
           {/* Profile sections */}
-          <Paper
-            variant="outlined"
-            sx={{
-              mt: 3,
-              borderRadius: 3,
-              overflow: 'hidden',
-              minWidth: 0,
-              borderColor: 'divider',
-              bgcolor: 'background.paper',
-              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.025)',
-            }}
-          >
-            {/* Tab navigation */}
-            <Box
+          {visibleTabs.length > 0 && (
+            <Paper
+              variant="outlined"
               sx={{
-                px: { xs: 1, sm: 2, md: 2.5 },
-                borderBottom: 1,
+                mt: 3,
+                borderRadius: 3,
+                overflow: 'hidden',
+                minWidth: 0,
                 borderColor: 'divider',
                 bgcolor: 'background.paper',
+                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.025)',
               }}
             >
-              <Tabs
-                value={activeTab}
-                onChange={handleTabChange}
-                variant="scrollable"
-                scrollButtons="auto"
-                allowScrollButtonsMobile
-                aria-label="Student profile sections"
+              {/* Tab navigation */}
+              <Box
                 sx={{
-                  minHeight: 58,
-
-                  '& .MuiTab-root': {
-                    minHeight: 58,
-                    minWidth: { xs: 88, sm: 112 },
-                    px: { xs: 1.5, sm: 2.5 },
-                    py: 1.5,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: 'text.secondary',
-                    textTransform: 'none',
-                    transition: 'color 150ms ease',
-                  },
-
-                  '& .MuiTab-root:hover': {
-                    color: 'primary.main',
-                  },
-
-                  '& .MuiTab-root.Mui-selected': {
-                    color: 'primary.main',
-                    fontWeight: 700,
-                  },
-
-                  '& .MuiTabs-indicator': {
-                    height: 3,
-                    borderRadius: '4px 4px 0 0',
-                    bgcolor: 'primary.main',
-                  },
-
-                  '& .MuiTabs-scrollButtons': {
-                    color: 'text.secondary',
-                    width: 30,
-                  },
-
-                  '& .MuiTabs-scrollButtons.Mui-disabled': {
-                    opacity: 0.25,
-                  },
+                  px: { xs: 1, sm: 2, md: 2.5 },
+                  borderBottom: 1,
+                  borderColor: 'divider',
+                  bgcolor: 'background.paper',
                 }}
               >
-                {tabs.map((tab, index) => (
-                  <Tab
-                    key={tab}
-                    label={tab}
-                    id={`student-profile-tab-${tab.toLowerCase()}`}
-                    aria-controls={`student-profile-panel-${tab.toLowerCase()}`}
-                    tabIndex={activeTab === index ? 0 : -1}
+                <Tabs
+                  value={safeActiveTab}
+                  onChange={handleTabChange}
+                  variant="scrollable"
+                  scrollButtons="auto"
+                  allowScrollButtonsMobile
+                  aria-label="Student profile sections"
+                  sx={{
+                    minHeight: 58,
+
+                    '& .MuiTab-root': {
+                      minHeight: 58,
+                      minWidth: { xs: 88, sm: 112 },
+                      px: { xs: 1.5, sm: 2.5 },
+                      py: 1.5,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: 'text.secondary',
+                      textTransform: 'none',
+                      transition: 'color 150ms ease',
+                    },
+
+                    '& .MuiTab-root:hover': {
+                      color: 'primary.main',
+                    },
+
+                    '& .MuiTab-root.Mui-selected': {
+                      color: 'primary.main',
+                      fontWeight: 700,
+                    },
+
+                    '& .MuiTabs-indicator': {
+                      height: 3,
+                      borderRadius: '4px 4px 0 0',
+                      bgcolor: 'primary.main',
+                    },
+
+                    '& .MuiTabs-scrollButtons': {
+                      color: 'text.secondary',
+                      width: 30,
+                    },
+
+                    '& .MuiTabs-scrollButtons.Mui-disabled': {
+                      opacity: 0.25,
+                    },
+                  }}
+                >
+                  {visibleTabs.map((tab, index) => (
+                    <Tab
+                      key={tab}
+                      label={tab}
+                      id={`student-profile-tab-${tab.toLowerCase()}`}
+                      aria-controls={`student-profile-panel-${tab.toLowerCase()}`}
+                      tabIndex={safeActiveTab === index ? 0 : -1}
+                    />
+                  ))}
+                </Tabs>
+              </Box>
+
+              {/* Tab content */}
+              <Box
+                role="tabpanel"
+                id={`student-profile-panel-${activeTabLabel.toLowerCase()}`}
+                aria-labelledby={`student-profile-tab-${activeTabLabel.toLowerCase()}`}
+                sx={{
+                  p: {
+                    xs: 2,
+                    sm: 2.5,
+                    md: 3,
+                  },
+                  minWidth: 0,
+                  bgcolor: 'background.paper',
+                  minHeight: 260,
+                }}
+              >
+                {activeTabLabel === 'Results' && (
+                  <StudentResultsTab studentId={id} instituteId={instituteId} />
+                )}
+
+                {activeTabLabel === 'Documents' && (
+                  <StudentDocumentsTab
+                    studentId={student._id}
+                    student={student}
+                    instituteId={instituteId}
+                    canIssueHandover={canIssueHandover}
+                    onHandoverCompleted={() => loadStudent().catch(() => {})}
                   />
-                ))}
-              </Tabs>
-            </Box>
+                )}
 
-            {/* Tab content */}
-            <Box
-              role="tabpanel"
-              id={`student-profile-panel-${tabs[activeTab].toLowerCase()}`}
-              aria-labelledby={`student-profile-tab-${tabs[activeTab].toLowerCase()}`}
-              sx={{
-                p: {
-                  xs: 2,
-                  sm: 2.5,
-                  md: 3,
-                },
-                minWidth: 0,
-                bgcolor: 'background.paper',
-                minHeight: 260,
-              }}
-            >
-              {activeTab === 0 && <StudentResultsTab studentId={id} instituteId={instituteId} />}
+                {activeTabLabel === 'Clearance' && (
+                  <StudentClearanceTab studentId={id} instituteId={instituteId} />
+                )}
 
-              {activeTab === 1 && (
-                <StudentDocumentsTab
-                  studentId={student._id}
-                  student={student}
-                  instituteId={instituteId}
-                  canIssueHandover={canIssueHandover}
-                />
-              )}
-
-              {activeTab === 2 && <StudentClearanceTab studentId={id} />}
-
-              {activeTab === 3 && <StudentTCTab studentId={id} />}
-
-              {activeTab === 4 && <StudentHistoryTab studentId={id} />}
-            </Box>
-          </Paper>
+                {activeTabLabel === 'TC' && (
+                  <StudentTCTab studentId={id} instituteId={instituteId} />
+                )}
+              </Box>
+            </Paper>
+          )}
 
           {/* Edit student dialog */}
           {canWriteStudent && (
@@ -723,6 +742,12 @@ const StudentProfilePage = () => {
                     label="Address"
                     multiline
                     rows={3}
+                    rules={{
+                      required: 'Address is required',
+                      validate: (value) =>
+                        String(value ?? '').trim().length >= 5 ||
+                        'Address must be at least 5 characters',
+                    }}
                     fullWidth
                     sx={{
                       gridColumn: '1 / -1',

@@ -6,15 +6,24 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Collapse,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
+  FormControlLabel,
   IconButton,
+  MenuItem,
   Paper,
   Stack,
   Tab,
+  TablePagination,
   Tabs,
+  TextField,
   Typography,
 } from '@mui/material';
 
@@ -24,6 +33,33 @@ import AccountsDues from './AccountsDues';
 import { clearanceApi } from '../../api/clearance';
 import { useAuth } from '@/hooks/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
+
+const LEAVING_REASON_OPTIONS = [
+  'Admission to another college or university',
+  'Higher studies / course completion',
+  'Change of stream or major',
+  'Family relocation or job transfer',
+  'Financial reasons',
+  'Health or medical issues',
+  'Campus fit or academics',
+  'Dropping out or pausing studies',
+  'Hostel or scholarship/seat rules',
+  'Other',
+];
+
+const COURSE_COMPLETION_OPTIONS = [
+  { value: 'COURSE_COMPLETED', label: 'Course Completed' },
+  { value: 'COURSE_INCOMPLETED', label: 'Course Incompleted' },
+];
+
+const getLeavingYearOptions = () => {
+  const currentYear = new Date().getFullYear();
+  const years = [];
+  for (let y = currentYear - 4; y <= currentYear + 1; y += 1) {
+    years.push(`${y}-${y + 1}`);
+  }
+  return years;
+};
 
 const getStatusChipSx = (status) => {
   const styles = {
@@ -114,12 +150,26 @@ function ApplicationDetails({ application }) {
           display: 'grid',
           gridTemplateColumns: {
             xs: '1fr',
-            sm: 'repeat(2, minmax(0, 1fr))',
+            sm: 'repeat(3, minmax(0, 1fr))',
           },
           gap: 2,
         }}
       >
-        <DetailItem label="Last Class Attended" value={application.lastClassAttended} />
+        <DetailItem
+          label="Leaving Year / Last Class"
+          value={application.leavingYear || application.lastClassAttended}
+        />
+
+        <DetailItem
+          label="Course Completion"
+          value={
+            application.courseCompletionStatus === 'COURSE_COMPLETED'
+              ? 'Course Completed'
+              : application.courseCompletionStatus === 'COURSE_INCOMPLETED'
+                ? 'Course Incompleted'
+                : '—'
+          }
+        />
 
         <DetailItem label="Reason for Leaving" value={application.leavingReason} />
       </Box>
@@ -160,7 +210,7 @@ function ApplicationDetails({ application }) {
   );
 }
 
-function ApplicationCard({ application }) {
+function ApplicationCard({ application, canEdit = false, onEdit }) {
   const [expanded, setExpanded] = useState(false);
   const student = application.student || {};
   const departments = application.departmentWiseStatus || [];
@@ -245,6 +295,14 @@ function ApplicationCard({ application }) {
 
           <ApplicationDetails application={application} />
 
+          {canEdit && onEdit && application.status !== 'CLOSED' && (
+            <Box sx={{ mt: 1.5, display: 'flex', justifyContent: 'flex-end' }}>
+              <Button size="small" variant="outlined" onClick={() => onEdit(application)}>
+                Edit Application
+              </Button>
+            </Box>
+          )}
+
           <Divider sx={{ my: 2 }} />
 
           <Typography fontWeight={700} sx={{ mb: 1.5 }}>
@@ -323,6 +381,7 @@ function ClearancePageContent() {
 
   const canViewClearance = can(PERMISSIONS.CLEARANCE_VIEW);
   const canActClearance = can(PERMISSIONS.CLEARANCE_ACT);
+  const canEditApplication = can(PERMISSIONS.TC_APPLY) && !isSuperAdmin;
 
   const canAccountsView = can(PERMISSIONS.CLEARANCE_ACCOUNTS_VIEW);
   const canAccountsAct = can(PERMISSIONS.CLEARANCE_ACCOUNTS_ACT);
@@ -335,8 +394,34 @@ function ClearancePageContent() {
   const [activeTab, setActiveTab] = useState(0);
   const [message, setMessage] = useState(null);
 
+  const [editingApp, setEditingApp] = useState(null);
+  const [editAppForm, setEditAppForm] = useState({
+    leavingYear: '',
+    courseCompletionStatus: '',
+    leavingReason: '',
+    leavingReasonOther: '',
+    documentsEnclosed: {
+      tenthMarksheet: false,
+      twelfthMarksheet: false,
+      yearSemesterMarksheets: false,
+    },
+    declarations: {
+      feesPaid: false,
+      duesCleared: false,
+      booksReturned: false,
+    },
+  });
+  const [editAppSaving, setEditAppSaving] = useState(false);
+  const [editAppError, setEditAppError] = useState('');
+
   const [applications, setApplications] = useState([]);
   const [applicationsLoading, setApplicationsLoading] = useState(false);
+  const [applicationsTotal, setApplicationsTotal] = useState(0);
+  const [applicationsParams, setApplicationsParams] = useState({
+    page: 1,
+    limit: 10,
+    sort: '-createdAt',
+  });
 
   const [queueItems, setQueueItems] = useState([]);
   const [queueLoading, setQueueLoading] = useState(false);
@@ -378,9 +463,11 @@ function ClearancePageContent() {
     try {
       setApplicationsLoading(true);
 
-      const response = await clearanceApi.listApplications();
+      const response = await clearanceApi.listApplications(applicationsParams);
 
-      setApplications(Array.isArray(response?.rows) ? response.rows : []);
+      const rows = Array.isArray(response?.rows) ? response.rows : [];
+      setApplications(rows);
+      setApplicationsTotal(response?.total ?? response?.meta?.total ?? rows.length);
     } catch (error) {
       setMessage({
         type: 'error',
@@ -389,7 +476,7 @@ function ClearancePageContent() {
     } finally {
       setApplicationsLoading(false);
     }
-  }, [canViewApplications]);
+  }, [canViewApplications, applicationsParams]);
 
   const fetchDepartmentQueue = useCallback(async () => {
     if (!canViewDepartmentQueue) return;
@@ -499,8 +586,75 @@ function ClearancePageContent() {
     fetchAccountsDues,
   ]);
 
+  const openEditApplication = (application) => {
+    const existingReason = application.leavingReason || '';
+    const isCustomReason =
+      existingReason && !LEAVING_REASON_OPTIONS.slice(0, -1).includes(existingReason);
+    setEditingApp(application);
+    setEditAppError('');
+    setEditAppForm({
+      leavingYear: application.leavingYear || application.lastClassAttended || '',
+      courseCompletionStatus: application.courseCompletionStatus || '',
+      leavingReason: isCustomReason ? 'Other' : existingReason,
+      leavingReasonOther: isCustomReason ? existingReason : application.leavingReasonOther || '',
+      documentsEnclosed: {
+        tenthMarksheet: Boolean(application.documentsEnclosed?.tenthMarksheet),
+        twelfthMarksheet: Boolean(application.documentsEnclosed?.twelfthMarksheet),
+        yearSemesterMarksheets: Boolean(application.documentsEnclosed?.yearSemesterMarksheets),
+      },
+      declarations: {
+        feesPaid: Boolean(application.declarations?.feesPaid),
+        duesCleared: Boolean(application.declarations?.duesCleared),
+        booksReturned: Boolean(application.declarations?.booksReturned),
+      },
+    });
+  };
+
+  const handleSaveEditApplication = async () => {
+    if (!editingApp) return;
+    if (!editAppForm.leavingYear.trim()) {
+      setEditAppError('Leaving year is required.');
+      return;
+    }
+    if (!editAppForm.leavingReason.trim()) {
+      setEditAppError('Reason for leaving is required.');
+      return;
+    }
+    if (editAppForm.leavingReason === 'Other' && editAppForm.leavingReasonOther.trim().length < 3) {
+      setEditAppError('Please enter the custom leaving reason (at least 3 characters).');
+      return;
+    }
+
+    try {
+      setEditAppSaving(true);
+      setEditAppError('');
+      await clearanceApi.updateApplication(
+        editingApp._id,
+        {
+          leavingYear: editAppForm.leavingYear.trim(),
+          lastClassAttended: editAppForm.leavingYear.trim(),
+          courseCompletionStatus: editAppForm.courseCompletionStatus || null,
+          leavingReason: editAppForm.leavingReason,
+          ...(editAppForm.leavingReason === 'Other'
+            ? { leavingReasonOther: editAppForm.leavingReasonOther.trim() }
+            : {}),
+          documentsEnclosed: editAppForm.documentsEnclosed,
+          declarations: editAppForm.declarations,
+        },
+        editingApp.instituteId,
+      );
+      setMessage({ type: 'success', text: 'TC application updated successfully.' });
+      setEditingApp(null);
+      await fetchApplications();
+    } catch (error) {
+      setEditAppError(error?.message || 'Unable to update TC application.');
+    } finally {
+      setEditAppSaving(false);
+    }
+  };
+
   const handleDepartmentStatusChange = async (item, status, remark = '') => {
-    const normalizedRemark = remark.trim();
+    const normalizedRemark = String(remark ?? '').trim();
 
     if (status === 'NOT_CLEAR' && !normalizedRemark) {
       const error = new Error('Remark is required when marking clearance as Not Clear.');
@@ -512,7 +666,7 @@ function ClearancePageContent() {
     try {
       await clearanceApi.updateItem(item._id, {
         status,
-        remark: status === 'NOT_CLEAR' ? normalizedRemark : '',
+        remark: normalizedRemark,
       });
 
       setMessage({
@@ -535,13 +689,15 @@ function ClearancePageContent() {
     }
   };
 
-  const handleDepartmentAmountDueChange = async (item, amountDue) => {
+  const handleDepartmentRemarkChange = async (item, remark) => {
     try {
-      await clearanceApi.updateItem(item._id, { amountDue });
+      await clearanceApi.updateItem(item._id, {
+        remark: String(remark ?? '').trim(),
+      });
 
       setMessage({
         type: 'success',
-        text: 'Department amount due updated successfully.',
+        text: 'Department remarks updated successfully.',
       });
 
       await fetchDepartmentQueue();
@@ -552,10 +708,7 @@ function ClearancePageContent() {
     } catch (error) {
       setMessage({
         type: 'error',
-        text:
-          error?.response?.data?.error?.message ||
-          error?.message ||
-          'Unable to update department amount due.',
+        text: error?.message || 'Unable to update department remarks.',
       });
 
       throw error;
@@ -592,6 +745,10 @@ function ClearancePageContent() {
       });
 
       await fetchAccountsDues();
+
+      if (canViewApplications) {
+        await fetchApplications();
+      }
     } catch (error) {
       setMessage({
         type: 'error',
@@ -623,7 +780,7 @@ function ClearancePageContent() {
     try {
       await clearanceApi.updateItem(item._id, {
         status,
-        remark: status === 'NOT_CLEAR' ? normalizedRemark : '',
+        remark: normalizedRemark,
       });
 
       setMessage({
@@ -773,8 +930,34 @@ function ClearancePageContent() {
           ) : (
             <Stack spacing={2}>
               {applications.map((application) => (
-                <ApplicationCard key={application._id} application={application} />
+                <ApplicationCard
+                  key={application._id}
+                  application={application}
+                  canEdit={canEditApplication}
+                  onEdit={openEditApplication}
+                />
               ))}
+
+              <TablePagination
+                component="div"
+                count={applicationsTotal}
+                page={Math.max(0, applicationsParams.page - 1)}
+                onPageChange={(_, newPage) =>
+                  setApplicationsParams((previous) => ({
+                    ...previous,
+                    page: newPage + 1,
+                  }))
+                }
+                rowsPerPage={applicationsParams.limit}
+                onRowsPerPageChange={(event) =>
+                  setApplicationsParams((previous) => ({
+                    ...previous,
+                    limit: Number(event.target.value),
+                    page: 1,
+                  }))
+                }
+                rowsPerPageOptions={[10, 20, 50]}
+              />
             </Stack>
           )}
         </Paper>
@@ -825,8 +1008,8 @@ function ClearancePageContent() {
           onStatusChange={
             !isSuperAdmin && canActClearance ? handleDepartmentStatusChange : undefined
           }
-          onAmountDueChange={
-            !isSuperAdmin && canActClearance ? handleDepartmentAmountDueChange : undefined
+          onRemarkChange={
+            !isSuperAdmin && canActClearance ? handleDepartmentRemarkChange : undefined
           }
         />
       )}
@@ -864,6 +1047,153 @@ function ClearancePageContent() {
           onStatusChange={!isSuperAdmin && canAccountsAct ? handleAccountsStatusChange : undefined}
         />
       )}
+
+      <Dialog
+        open={Boolean(editingApp)}
+        onClose={() => !editAppSaving && setEditingApp(null)}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>Edit TC Application</DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2} sx={{ mt: 0.5 }}>
+            {editAppError && <Alert severity="error">{editAppError}</Alert>}
+
+            <TextField
+              select
+              fullWidth
+              required
+              label="Leaving Year"
+              value={editAppForm.leavingYear}
+              onChange={(e) => setEditAppForm((p) => ({ ...p, leavingYear: e.target.value }))}
+            >
+              {[
+                ...new Set([editAppForm.leavingYear, ...getLeavingYearOptions()].filter(Boolean)),
+              ].map((y) => (
+                <MenuItem key={y} value={y}>
+                  {y}
+                </MenuItem>
+              ))}
+            </TextField>
+
+            <TextField
+              select
+              fullWidth
+              label="Course Completion Status"
+              value={editAppForm.courseCompletionStatus}
+              onChange={(e) =>
+                setEditAppForm((p) => ({ ...p, courseCompletionStatus: e.target.value }))
+              }
+            >
+              <MenuItem value="">Select Course Completion Status</MenuItem>
+              {COURSE_COMPLETION_OPTIONS.map((opt) => (
+                <MenuItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </MenuItem>
+              ))}
+            </TextField>
+
+            <TextField
+              select
+              fullWidth
+              required
+              label="Reason for Leaving"
+              value={editAppForm.leavingReason}
+              onChange={(e) =>
+                setEditAppForm((p) => ({
+                  ...p,
+                  leavingReason: e.target.value,
+                  leavingReasonOther: e.target.value === 'Other' ? p.leavingReasonOther : '',
+                }))
+              }
+            >
+              {LEAVING_REASON_OPTIONS.map((r) => (
+                <MenuItem key={r} value={r}>
+                  {r}
+                </MenuItem>
+              ))}
+            </TextField>
+
+            {editAppForm.leavingReason === 'Other' && (
+              <TextField
+                fullWidth
+                required
+                multiline
+                minRows={2}
+                label="Specify leaving reason"
+                value={editAppForm.leavingReasonOther}
+                onChange={(e) =>
+                  setEditAppForm((p) => ({ ...p, leavingReasonOther: e.target.value }))
+                }
+              />
+            )}
+
+            <Divider />
+            <Typography variant="subtitle2" fontWeight={700}>
+              Documents Enclosed
+            </Typography>
+            <Stack>
+              {[
+                ['tenthMarksheet', '10th marksheet'],
+                ['twelfthMarksheet', '12th marksheet'],
+                ['yearSemesterMarksheets', 'Year / Semester marksheets'],
+              ].map(([key, label]) => (
+                <FormControlLabel
+                  key={key}
+                  control={
+                    <Checkbox
+                      checked={editAppForm.documentsEnclosed[key]}
+                      onChange={(e) =>
+                        setEditAppForm((p) => ({
+                          ...p,
+                          documentsEnclosed: { ...p.documentsEnclosed, [key]: e.target.checked },
+                        }))
+                      }
+                    />
+                  }
+                  label={label}
+                />
+              ))}
+            </Stack>
+
+            <Divider />
+            <Typography variant="subtitle2" fontWeight={700}>
+              Student Declarations
+            </Typography>
+            <Stack>
+              {[
+                ['feesPaid', 'Fees paid'],
+                ['duesCleared', 'Dues cleared'],
+                ['booksReturned', 'Library books returned'],
+              ].map(([key, label]) => (
+                <FormControlLabel
+                  key={key}
+                  control={
+                    <Checkbox
+                      checked={editAppForm.declarations[key]}
+                      onChange={(e) =>
+                        setEditAppForm((p) => ({
+                          ...p,
+                          declarations: { ...p.declarations, [key]: e.target.checked },
+                        }))
+                      }
+                    />
+                  }
+                  label={label}
+                />
+              ))}
+            </Stack>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditingApp(null)} disabled={editAppSaving}>
+            Cancel
+          </Button>
+          <Button variant="contained" onClick={handleSaveEditApplication} disabled={editAppSaving}>
+            {editAppSaving ? 'Saving...' : 'Save Changes'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

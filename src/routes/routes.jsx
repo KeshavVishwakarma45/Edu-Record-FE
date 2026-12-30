@@ -11,7 +11,6 @@ import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettin
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import ApprovalOutlinedIcon from '@mui/icons-material/ApprovalOutlined';
-import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import BallotOutlinedIcon from '@mui/icons-material/BallotOutlined';
 
 import { PERMISSIONS } from '@/constants/permissions';
@@ -29,7 +28,6 @@ import ClearancePage from '@/pages/clearance/ClearancePage';
 import TCsPage from '@/pages/tc/TCsPage';
 import ReportsPage from '@/pages/reports/ReportsPage';
 import ResultsPage from '@/pages/results/ResultsPage';
-import RoleSetupTab from '@/pages/admin/organisation/RolesSetupTab';
 import SetupPage from '@/pages/setup/SetupPage';
 import ApprovalsPage from '@/pages/tc/ApprovalsPage';
 import NewTCApplicationPage from '@/pages/tc/NewTCApplicationPage';
@@ -187,16 +185,6 @@ export const appRoutes = [
     menu: {
       label: 'Organisation',
       icon: AccountTreeOutlinedIcon,
-      admin: true,
-    },
-  },
-  {
-    path: '/admin/role-setup',
-    element: <RoleSetupTab />,
-    superAdminOnly: true,
-    menu: {
-      label: 'Units',
-      icon: HubOutlinedIcon,
       admin: true,
     },
   },

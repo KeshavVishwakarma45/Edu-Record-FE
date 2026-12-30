@@ -62,6 +62,7 @@ export default function AccountsDues({
   const [validationErrors, setValidationErrors] = useState({});
   const [updatingRows, setUpdatingRows] = useState({});
   const [selectedItem, setSelectedItem] = useState(null);
+  const [detailsItem, setDetailsItem] = useState(null);
   const [statusRemark, setStatusRemark] = useState('');
   const [statusError, setStatusError] = useState('');
   const [savingStatusId, setSavingStatusId] = useState(null);
@@ -119,10 +120,9 @@ export default function AccountsDues({
     setActionError('');
 
     try {
-      await onUpdateDues(item, {
-        amountDue: Number(normalizedAmount),
-        remark: remark.trim(),
-      });
+      const trimmedRemark = String(remark ?? '').trim();
+      const payload = { amountDue: Number(normalizedAmount), remark: trimmedRemark };
+      await onUpdateDues(item, payload);
     } catch (err) {
       setActionError(err?.message || 'Unable to update Accounts details.');
     } finally {
@@ -136,7 +136,7 @@ export default function AccountsDues({
   const handleStatusUpdate = async (item, status, remark = '') => {
     if (!onStatusChange) return;
 
-    const normalizedRemark = remark.trim();
+    const normalizedRemark = String(remark ?? '').trim();
 
     if (status === 'NOT_CLEAR' && !normalizedRemark) {
       setStatusError('Remark is required.');
@@ -148,12 +148,21 @@ export default function AccountsDues({
     setActionError('');
 
     try {
-      await onStatusChange(item, status, status === 'NOT_CLEAR' ? normalizedRemark : '');
+      await onStatusChange(
+        item,
+        status,
+        status === 'NOT_CLEAR' ? normalizedRemark : item.accountsRemark || item.remark || '',
+      );
 
       setSelectedItem(null);
       setStatusRemark('');
     } catch (err) {
-      setActionError(err?.message || 'Unable to update clearance status.');
+      const message = err?.message || 'Unable to update clearance status.';
+      if (status === 'NOT_CLEAR') {
+        setStatusError(message);
+      } else {
+        setActionError(message);
+      }
     } finally {
       setSavingStatusId(null);
     }
@@ -401,44 +410,55 @@ export default function AccountsDues({
                         </Box>
                       </TableCell>
 
-                      <TableCell align="center" sx={{ minWidth: 190 }}>
-                        {onStatusChange ? (
-                          <Stack
-                            direction="row"
-                            spacing={1}
-                            alignItems="center"
-                            justifyContent="center"
-                            sx={{ minHeight: 56, whiteSpace: 'nowrap' }}
+                      <TableCell align="center" sx={{ minWidth: 260 }}>
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          alignItems="center"
+                          justifyContent="center"
+                          sx={{ minHeight: 56, whiteSpace: 'nowrap' }}
+                        >
+                          <Button
+                            size="small"
+                            variant="text"
+                            onClick={() => setDetailsItem(item)}
+                            sx={{ minWidth: 64, height: 36 }}
                           >
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              color="success"
-                              disabled={clearanceStatus === 'CLEAR' || isSavingStatus || loading}
-                              onClick={() => handleStatusUpdate(item, 'CLEAR')}
-                              sx={{ minWidth: 70, height: 36 }}
-                            >
-                              {isSavingStatus ? <CircularProgress size={16} /> : 'Clear'}
-                            </Button>
+                            View
+                          </Button>
 
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              color="error"
-                              disabled={
-                                clearanceStatus === 'NOT_CLEAR' || isSavingStatus || loading
-                              }
-                              onClick={() => openNotClearDialog(item)}
-                              sx={{ minWidth: 88, height: 36 }}
-                            >
-                              Not Clear
-                            </Button>
-                          </Stack>
-                        ) : (
-                          <Typography variant="caption" color="text.secondary">
-                            Read only
-                          </Typography>
-                        )}
+                          {onStatusChange ? (
+                            <>
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                color="success"
+                                disabled={clearanceStatus === 'CLEAR' || isSavingStatus || loading}
+                                onClick={() => handleStatusUpdate(item, 'CLEAR')}
+                                sx={{ minWidth: 70, height: 36 }}
+                              >
+                                {isSavingStatus ? <CircularProgress size={16} /> : 'Clear'}
+                              </Button>
+
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                color="error"
+                                disabled={
+                                  clearanceStatus === 'NOT_CLEAR' || isSavingStatus || loading
+                                }
+                                onClick={() => openNotClearDialog(item)}
+                                sx={{ minWidth: 88, height: 36 }}
+                              >
+                                Not Clear
+                              </Button>
+                            </>
+                          ) : (
+                            <Typography variant="caption" color="text.secondary">
+                              Read only
+                            </Typography>
+                          )}
+                        </Stack>
                       </TableCell>
                     </TableRow>
                   );
@@ -459,6 +479,70 @@ export default function AccountsDues({
           labelRowsPerPage="Rows per page:"
         />
       </Paper>
+
+      <Dialog
+        open={Boolean(detailsItem)}
+        onClose={() => setDetailsItem(null)}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>Accounts Clearance Details</DialogTitle>
+        <DialogContent dividers>
+          {detailsItem && (
+            <Stack spacing={1.25}>
+              <Typography variant="body2">
+                <strong>Student:</strong> {detailsItem.student?.name || '—'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Scholar No.:</strong> {detailsItem.student?.scholarNo || '—'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Roll No.:</strong> {detailsItem.student?.rollNo || '—'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Enrollment No.:</strong> {detailsItem.student?.enrollmentNo || '—'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Leaving Year:</strong>{' '}
+                {detailsItem.application?.leavingYear ||
+                  detailsItem.application?.lastClassAttended ||
+                  '—'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Reason for Leaving:</strong> {detailsItem.application?.leavingReason || '—'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Course Completion:</strong>{' '}
+                {detailsItem.application?.courseCompletionStatus === 'COURSE_COMPLETED'
+                  ? 'Course Completed'
+                  : detailsItem.application?.courseCompletionStatus === 'COURSE_INCOMPLETED'
+                    ? 'Course Incompleted'
+                    : '—'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Amount Due:</strong> ₹{Number(detailsItem.amountDue || 0).toFixed(2)}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Clearance Status:</strong>{' '}
+                {String(detailsItem.status || 'PENDING').replaceAll('_', ' ')}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Accounts Status:</strong>{' '}
+                {String(detailsItem.accountsStatus || 'PENDING').replaceAll('_', ' ')}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Accounts Remark:</strong> {detailsItem.accountsRemark || '—'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Department Remark:</strong> {detailsItem.remark || '—'}
+              </Typography>
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDetailsItem(null)}>Close</Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={Boolean(selectedItem)} onClose={closeNotClearDialog} fullWidth maxWidth="sm">
         <DialogTitle>Mark Accounts Clearance as Not Clear</DialogTitle>

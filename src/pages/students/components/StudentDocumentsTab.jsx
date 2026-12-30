@@ -233,7 +233,13 @@ const FileUploadButton = ({ label, file, onChange, accept, disabled = false }) =
   </Stack>
 );
 
-const StudentDocumentsTab = ({ studentId, student, instituteId, canIssueHandover = true }) => {
+const StudentDocumentsTab = ({
+  studentId,
+  student,
+  instituteId,
+  canIssueHandover = true,
+  onHandoverCompleted,
+}) => {
   const notify = useNotify();
 
   const [documents, setDocuments] = useState([]);
@@ -472,6 +478,7 @@ const StudentDocumentsTab = ({ studentId, student, instituteId, canIssueHandover
         receiverType: 'SELF',
         receiverName: receiverName.trim(),
         receiverMobile: receiverMobile.trim(),
+        isTcHandover: true,
         receiverPhotoId: photoResult.fileId,
         signedReceiptId: signatureResult.fileId,
       };
@@ -484,6 +491,7 @@ const StudentDocumentsTab = ({ studentId, student, instituteId, canIssueHandover
       resetHandoverForm();
 
       await refreshData();
+      onHandoverCompleted?.();
     } catch (requestError) {
       notify.error(getErrorMessage(requestError));
     } finally {

@@ -34,14 +34,33 @@ export const tcsApi = {
   update: (id, data, instituteId) =>
     api.patch(`/tcs/${id}`, data, inInstitute(instituteId)).then(unwrap),
 
-  submit: (id, instituteId) =>
-    api.post(`/tcs/${id}/submit`, {}, inInstitute(instituteId)).then(unwrap),
+  submit: (id, dataOrInstituteId, maybeInstituteId) => {
+    const isPayload = typeof dataOrInstituteId === 'object' && dataOrInstituteId !== null;
+    const payload = isPayload ? dataOrInstituteId : {};
+    const instituteId = isPayload ? maybeInstituteId : dataOrInstituteId;
+    return api.post(`/tcs/${id}/submit`, payload, inInstitute(instituteId)).then(unwrap);
+  },
 
   approve: (id, instituteId) =>
     api.post(`/tcs/${id}/approve`, {}, inInstitute(instituteId)).then(unwrap),
 
   reject: (id, rejectionReason, instituteId) =>
     api.post(`/tcs/${id}/reject`, { rejectionReason }, inInstitute(instituteId)).then(unwrap),
+
+  cancel: (id, cancellationReason, instituteId) =>
+    api.post(`/tcs/${id}/cancel`, { cancellationReason }, inInstitute(instituteId)).then(unwrap),
+
+  reprint: (id, reason, instituteId) =>
+    api
+      .post(
+        `/tcs/${id}/reprint`,
+        { reason },
+        {
+          ...inInstitute(instituteId),
+          responseType: 'blob',
+        },
+      )
+      .then((response) => response.data),
 
   issue: (id, data, instituteId) => {
     const formData = new FormData();

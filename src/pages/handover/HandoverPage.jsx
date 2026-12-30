@@ -13,6 +13,7 @@ import {
   ClickAwayListener,
   Divider,
   FormControlLabel,
+  MenuItem,
   Pagination,
   Paper,
   Popper,
@@ -49,7 +50,24 @@ import HandoverHistory from './HandoverHistory';
 const MB = 1024 * 1024;
 const IMAGE_TYPES = ['image/jpeg', 'image/png'];
 const MOBILE_PATTERN = /^[6-9]\d{9}$/;
-const EMPTY_RECEIVER = { receiverName: '', mobile: '' };
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const RELATIONSHIP_OPTIONS = [
+  'Father',
+  'Mother',
+  'Brother',
+  'Sister',
+  'Guardian',
+  'Relative',
+  'Other',
+];
+const EMPTY_RECEIVER = {
+  receiverName: '',
+  mobile: '',
+  relationship: '',
+  relationshipOther: '',
+  collectionDate: todayIso(),
+  collectorAddress: '',
+};
 const MOBILE_STEPS = ['Documents', 'Receiver', 'Photo', 'Signature'];
 
 /**
@@ -131,7 +149,9 @@ const HandoverPageContent = () => {
   const [studentDialogOpen, setStudentDialogOpen] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [documents, setDocuments] = useState([]);
+  const [alreadyHandedOverInfo, setAlreadyHandedOverInfo] = useState(null);
   const [selectedDocumentIds, setSelectedDocumentIds] = useState([]);
+  const [receiverType, setReceiverType] = useState('SELF');
   const [photo, setPhoto] = useState(null);
   const [signedReceipt, setSignedReceipt] = useState(null);
   const [signatureSource, setSignatureSource] = useState(null);
@@ -182,9 +202,27 @@ const HandoverPageContent = () => {
     [],
   );
 
+  // Attach the active MediaStream once the <video> element mounts into the DOM.
+  useEffect(() => {
+    if (!cameraActive || !cameraStreamRef.current || !videoRef.current) {
+      return;
+    }
+    const video = videoRef.current;
+    if (video.srcObject !== cameraStreamRef.current) {
+      video.srcObject = cameraStreamRef.current;
+    }
+    video.play().catch(() => {
+      setCameraError('Unable to start live camera preview. Please check browser permissions.');
+    });
+  }, [cameraActive]);
+
   const form = useForm({ defaultValues: EMPTY_RECEIVER });
   const receiverName = useWatch({ control: form.control, name: 'receiverName' }) ?? '';
   const receiverMobile = useWatch({ control: form.control, name: 'mobile' }) ?? '';
+  const relationship = useWatch({ control: form.control, name: 'relationship' }) ?? '';
+  const relationshipOther = useWatch({ control: form.control, name: 'relationshipOther' }) ?? '';
+  const collectionDate = useWatch({ control: form.control, name: 'collectionDate' }) ?? '';
+  const collectorAddress = useWatch({ control: form.control, name: 'collectorAddress' }) ?? '';
 
   const listHandoverStudents = useCallback(
     (params) =>
@@ -215,17 +253,37 @@ const HandoverPageContent = () => {
   );
 
   const validMobile = MOBILE_PATTERN.test(String(receiverMobile).trim());
+  const isAuthorizedPerson = receiverType === 'AUTHORIZED_PERSON';
+  const isAlreadyHandedOver = Boolean(alreadyHandedOverInfo);
   const missing = [];
 
   if (!selectedStudent) {
     missing.push('select a student');
+  } else if (isAlreadyHandedOver) {
+    missing.push('handover already completed for this student');
   } else {
     if (selectedDocumentIds.length === 0) {
       missing.push('select at least one document');
     }
 
     if (!String(receiverName).trim()) {
-      missing.push('enter the receiver name');
+      missing.push(
+        isAuthorizedPerson ? 'enter the authorized person name' : 'enter the receiver name',
+      );
+    }
+
+    if (isAuthorizedPerson) {
+      if (!String(relationship).trim()) {
+        missing.push('select the relationship with student');
+      } else if (relationship === 'Other' && !String(relationshipOther).trim()) {
+        missing.push('specify the relationship');
+      }
+      if (!String(collectionDate).trim()) {
+        missing.push('select the collection date');
+      }
+      if (!String(collectorAddress).trim()) {
+        missing.push('enter the collector address');
+      }
     }
 
     if (!String(receiverMobile).trim()) {
@@ -245,12 +303,21 @@ const HandoverPageContent = () => {
 
   const loadDocuments = async (student) => {
     latestStudentId.current = student._id;
+    setAlreadyHandedOverInfo(null);
 
     try {
       const response = await documentsRequest.run(student._id, selectedInstitute.id);
 
       if (latestStudentId.current === student._id) {
         setDocuments(Array.isArray(response?.documents) ? response.documents : []);
+        if (response?.alreadyHandedOver) {
+          setAlreadyHandedOverInfo(
+            response.existingHandover || {
+              receiverName: student.name,
+              handoverAt: null,
+            },
+          );
+        }
       }
     } catch {
       // Error is displayed through documentsRequest.error.
@@ -296,7 +363,9 @@ const HandoverPageContent = () => {
     setStudentParams({ page: 1, search: '' });
     setSelectedStudent(null);
     setDocuments([]);
+    setAlreadyHandedOverInfo(null);
     setSelectedDocumentIds([]);
+    setReceiverType('SELF');
     setMobileStep(0);
 
     form.reset(EMPTY_RECEIVER);
@@ -315,7 +384,9 @@ const HandoverPageContent = () => {
 
     setSelectedStudent(null);
     setDocuments([]);
+    setAlreadyHandedOverInfo(null);
     setSelectedDocumentIds([]);
+    setReceiverType('SELF');
     setMobileStep(0);
 
     form.reset(EMPTY_RECEIVER);
@@ -333,15 +404,34 @@ const HandoverPageContent = () => {
     setSelectedStudent(student);
     setStudentDialogOpen(false);
     setDocuments([]);
+    setAlreadyHandedOverInfo(null);
     setSelectedDocumentIds([]);
+    setReceiverType('SELF');
     setMobileStep(0);
 
     form.reset({
+      ...EMPTY_RECEIVER,
       receiverName: getDisplayText(student.name, ''),
       mobile: getDisplayText(student.mobile, ''),
     });
 
     loadDocuments(student);
+  };
+
+  const handleReceiverTypeChange = (nextType) => {
+    setReceiverType(nextType);
+    if (nextType === 'SELF' && selectedStudent) {
+      form.reset({
+        ...EMPTY_RECEIVER,
+        receiverName: getDisplayText(selectedStudent.name, ''),
+        mobile: getDisplayText(selectedStudent.mobile, ''),
+      });
+    } else if (nextType === 'AUTHORIZED_PERSON') {
+      form.reset({
+        ...EMPTY_RECEIVER,
+        collectionDate: todayIso(),
+      });
+    }
   };
 
   const handleDocumentSelection = (documentId) => {
@@ -387,6 +477,13 @@ const HandoverPageContent = () => {
   const startCamera = async () => {
     if (!selectedStudent) return;
 
+    if (!window.isSecureContext) {
+      setCameraError(
+        'Camera access requires a secure HTTPS connection (or localhost). Please open the site over HTTPS or upload a photo instead.',
+      );
+      return;
+    }
+
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError(
         'Camera access is not supported by this browser. Please upload a photo instead.',
@@ -398,39 +495,66 @@ const HandoverPageContent = () => {
       stopCamera();
       setCameraError('');
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: 'user' },
-      });
-
-      cameraStreamRef.current = stream;
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+      if (navigator.mediaDevices.enumerateDevices) {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const hasCamera = devices.some((device) => device.kind === 'videoinput');
+        if (!hasCamera) {
+          setCameraError(
+            'No camera device was detected on this device. Please connect a camera or upload a photo instead.',
+          );
+          return;
+        }
       }
 
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+      } catch (constraintError) {
+        if (constraintError?.name === 'OverconstrainedError') {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: true,
+          });
+        } else {
+          throw constraintError;
+        }
+      }
+
+      cameraStreamRef.current = stream;
       setCameraActive(true);
     } catch (error) {
-      setCameraError(
-        error?.name === 'NotAllowedError'
-          ? 'Camera permission was denied. Allow camera access or upload a photo instead.'
-          : 'Unable to open the camera. Please upload a photo instead.',
-      );
+      if (error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError') {
+        setCameraError(
+          'Camera permission was denied. Please allow camera access in your browser settings or upload a photo instead.',
+        );
+      } else if (error?.name === 'NotFoundError' || error?.name === 'DevicesNotFoundError') {
+        setCameraError('No camera device found. Please upload a photo instead.');
+      } else if (error?.name === 'NotReadableError' || error?.name === 'TrackStartError') {
+        setCameraError(
+          'Camera is currently in use by another application. Close the other app and try again.',
+        );
+      } else {
+        setCameraError('Unable to open the camera. Please upload a photo instead.');
+      }
     }
   };
 
   const capturePhoto = () => {
     const video = videoRef.current;
 
-    if (!video || !video.videoWidth || !video.videoHeight) {
-      notify.error('Camera is not ready yet. Please try again.');
+    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+      notify.error('Camera is not ready yet. Please wait a moment and try again.');
       return;
     }
 
+    const maxDimension = 1280;
+    const scale = Math.min(1, maxDimension / Math.max(video.videoWidth, video.videoHeight));
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
 
     canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
 
@@ -460,7 +584,7 @@ const HandoverPageContent = () => {
         notify.success('Receiver photo captured.');
       },
       'image/jpeg',
-      0.88,
+      0.85,
     );
   };
 
@@ -602,9 +726,20 @@ const HandoverPageContent = () => {
       const handoverData = {
         studentId: selectedStudent._id,
         documentIds: selectedDocumentIds,
-        receiverType: 'SELF',
+        receiverType,
         receiverName: pending.receiverName.trim(),
         receiverMobile: pending.mobile.trim(),
+        isTcHandover: true,
+        ...(receiverType === 'AUTHORIZED_PERSON'
+          ? {
+              relationship:
+                pending.relationship === 'Other'
+                  ? String(pending.relationshipOther ?? '').trim()
+                  : String(pending.relationship ?? '').trim(),
+              collectionDate: pending.collectionDate,
+              collectorAddress: String(pending.collectorAddress ?? '').trim(),
+            }
+          : {}),
         receiverPhotoId: uploadedPhotoId.current,
         signedReceiptId: uploadedSignatureId.current,
       };
@@ -923,6 +1058,14 @@ const HandoverPageContent = () => {
         <Alert severity="info">
           Search and select a student to see documents currently in custody.
         </Alert>
+      ) : isAlreadyHandedOver ? (
+        <Alert severity="error">
+          TC documents have already been handed over for this student
+          {alreadyHandedOverInfo?.receiverName
+            ? ` (Collected by: ${alreadyHandedOverInfo.receiverName})`
+            : ''}
+          . Duplicate handover is not allowed.
+        </Alert>
       ) : documentsRequest.loading ? (
         <Stack spacing={1}>
           <Skeleton variant="rounded" height={58} />
@@ -1044,10 +1187,11 @@ const HandoverPageContent = () => {
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 1.5, width: '100%' }}>
         <Button
           fullWidth
-          variant="contained"
+          variant={receiverType === 'SELF' ? 'contained' : 'outlined'}
           color="primary"
-          disabled={!selectedStudent}
-          startIcon={<CheckCircleOutlineOutlinedIcon />}
+          disabled={!selectedStudent || isAlreadyHandedOver}
+          startIcon={receiverType === 'SELF' ? <CheckCircleOutlineOutlinedIcon /> : null}
+          onClick={() => handleReceiverTypeChange('SELF')}
           sx={{
             minHeight: 42,
             justifyContent: 'center',
@@ -1055,13 +1199,18 @@ const HandoverPageContent = () => {
             fontWeight: 600,
           }}
         >
-          Student (self)
+          Self Only
         </Button>
 
         <Button
           fullWidth
-          variant="outlined"
-          disabled
+          variant={receiverType === 'AUTHORIZED_PERSON' ? 'contained' : 'outlined'}
+          color="primary"
+          disabled={!selectedStudent || isAlreadyHandedOver}
+          startIcon={
+            receiverType === 'AUTHORIZED_PERSON' ? <CheckCircleOutlineOutlinedIcon /> : null
+          }
+          onClick={() => handleReceiverTypeChange('AUTHORIZED_PERSON')}
           sx={{
             minHeight: 42,
             justifyContent: 'center',
@@ -1069,56 +1218,108 @@ const HandoverPageContent = () => {
             fontWeight: 600,
           }}
         >
-          Authorised person
+          Authorized Person
         </Button>
       </Stack>
 
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        component="p"
-        sx={{
-          mb: 2,
-          mt: 0,
-          lineHeight: 1.6,
-          overflowWrap: 'break-word',
-        }}
-      >
-        Handing over to a relative needs a signed affidavit and Principal approval — coming in the
-        extension phase.
-      </Typography>
+      <Stack spacing={1.5}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+          <FormTextField
+            name="receiverName"
+            label={isAuthorizedPerson ? 'Authorized Person Name' : 'Student Name'}
+            size="small"
+            fullWidth
+            disabled={!selectedStudent || isAlreadyHandedOver}
+            rules={{
+              required: 'Enter the receiver name',
+              validate: (value) => Boolean(String(value ?? '').trim()) || 'Enter the receiver name',
+            }}
+          />
 
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-        <FormTextField
-          name="receiverName"
-          label="Receiver name"
-          size="small"
-          fullWidth
-          disabled={!selectedStudent}
-          rules={{
-            required: 'Enter the receiver name',
-            validate: (value) => Boolean(String(value ?? '').trim()) || 'Enter the receiver name',
-          }}
-        />
+          <FormTextField
+            name="mobile"
+            label={isAuthorizedPerson ? 'Authorized Person Mobile' : 'Student Mobile Number'}
+            type="tel"
+            size="small"
+            fullWidth
+            disabled={!selectedStudent || isAlreadyHandedOver}
+            rules={{
+              required: 'Enter the mobile number',
+              validate: (value) => {
+                const mobile = String(value ?? '').trim();
 
-        <FormTextField
-          name="mobile"
-          label="Receiver mobile"
-          type="tel"
-          size="small"
-          fullWidth
-          disabled={!selectedStudent}
-          rules={{
-            required: 'Enter the mobile number',
-            validate: (value) => {
-              const mobile = String(value ?? '').trim();
+                if (!mobile) return 'Enter the mobile number';
 
-              if (!mobile) return 'Enter the mobile number';
+                return MOBILE_PATTERN.test(mobile) || 'Enter a valid 10-digit mobile number';
+              },
+            }}
+          />
+        </Stack>
 
-              return MOBILE_PATTERN.test(mobile) || 'Enter a valid 10-digit mobile number';
-            },
-          }}
-        />
+        {isAuthorizedPerson && (
+          <>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+              <TextField
+                select
+                size="small"
+                fullWidth
+                label="Relationship with Student"
+                value={relationship}
+                disabled={!selectedStudent || isAlreadyHandedOver}
+                onChange={(event) => form.setValue('relationship', event.target.value)}
+              >
+                <MenuItem value="">Select Relationship</MenuItem>
+                {RELATIONSHIP_OPTIONS.map((option) => (
+                  <MenuItem key={option} value={option}>
+                    {option}
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              <FormTextField
+                name="collectionDate"
+                label="Collection Date"
+                type="date"
+                size="small"
+                fullWidth
+                disabled={!selectedStudent || isAlreadyHandedOver}
+                slotProps={{ inputLabel: { shrink: true } }}
+              />
+            </Stack>
+
+            {relationship === 'Other' && (
+              <FormTextField
+                name="relationshipOther"
+                label="Specify Relationship"
+                size="small"
+                fullWidth
+                disabled={!selectedStudent || isAlreadyHandedOver}
+                rules={{
+                  validate: (value) =>
+                    relationship !== 'Other' ||
+                    Boolean(String(value ?? '').trim()) ||
+                    'Please specify the relationship',
+                }}
+              />
+            )}
+
+            <FormTextField
+              name="collectorAddress"
+              label="Authorized Person Address"
+              size="small"
+              fullWidth
+              multiline
+              minRows={2}
+              disabled={!selectedStudent || isAlreadyHandedOver}
+              rules={{
+                validate: (value) =>
+                  !isAuthorizedPerson ||
+                  Boolean(String(value ?? '').trim()) ||
+                  'Enter the collector address',
+              }}
+            />
+          </>
+        )}
       </Stack>
     </Paper>
   );

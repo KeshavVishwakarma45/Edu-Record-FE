@@ -24,7 +24,9 @@ import MenuIcon from '@mui/icons-material/Menu';
 
 import { useAuth } from '@/hooks/useAuth';
 import { appRoutes, canOpen } from '@/routes/routes';
+import { PERMISSIONS } from '@/constants/permissions';
 
+import GlobalStudentSearch from './GlobalStudentSearch';
 import InstituteSwitcher from './InstituteSwitcher';
 import UserMenu from './UserMenu';
 
@@ -320,7 +322,7 @@ export default function AppLayout() {
 
             ...(isLargeScreen && {
               display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1fr) auto',
+              gridTemplateColumns: 'minmax(0, 1fr) minmax(240px, 340px) auto',
               columnGap: 2,
               alignItems: 'center',
             }),
@@ -355,6 +357,20 @@ export default function AppLayout() {
           >
             <InstituteSwitcher />
           </Box>
+
+          {/* Header Student Search */}
+          {auth.can(PERMISSIONS.STUDENT_READ) && (
+            <Box
+              sx={{
+                display: { xs: 'none', sm: 'block' },
+                flex: { sm: '0 1 280px', md: '0 1 320px' },
+                minWidth: 180,
+                width: isLargeScreen ? '100%' : undefined,
+              }}
+            >
+              <GlobalStudentSearch />
+            </Box>
+          )}
 
           {/* User menu */}
           <Box

@@ -21,6 +21,7 @@ import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
 import ArrowForwardOutlinedIcon from '@mui/icons-material/ArrowForwardOutlined';
 
 import { studentsApi } from '@/api/students';
@@ -71,6 +72,11 @@ const detailItems = [
     label: 'Mobile Number',
     key: 'mobile',
     icon: PhoneOutlinedIcon,
+  },
+  {
+    label: 'Address',
+    key: 'address',
+    icon: LocationOnOutlinedIcon,
   },
 ];
 
@@ -151,6 +157,7 @@ const StudentProfileHeader = ({
   onDelete,
   onPhotoChange,
   canWrite = false,
+  canStartTC = false,
   photoUploading = false,
 }) => {
   const [photoUrl, setPhotoUrl] = useState('');
@@ -220,7 +227,11 @@ const StudentProfileHeader = ({
       ? 'primary'
       : normalizedStatus === 'passed out'
         ? 'success'
-        : 'default';
+        : normalizedStatus === 'tc issued'
+          ? 'info'
+          : normalizedStatus === 'left'
+            ? 'warning'
+            : 'default';
 
   const parentDetails =
     student.fatherName || student.motherName
@@ -456,7 +467,7 @@ const StudentProfileHeader = ({
           </Box>
 
           {/* Actions */}
-          {canWrite && (
+          {(canWrite || (canStartTC && onStartTC)) && (
             <Box
               sx={{
                 display: 'flex',
@@ -474,74 +485,80 @@ const StudentProfileHeader = ({
                 flexShrink: 0,
               }}
             >
-              <Button
-                variant="outlined"
-                color="inherit"
-                onClick={onEdit}
-                startIcon={<EditOutlinedIcon />}
-                sx={{
-                  minWidth: 130,
-                  height: 40,
-                  borderRadius: 5,
-                  px: 2,
-                  fontSize: 13,
-                  fontWeight: 650,
-                  borderColor: 'divider',
-                  color: 'text.primary',
-                  bgcolor: 'background.paper',
-                  textTransform: 'none',
-                  '&:hover': {
-                    borderColor: 'primary.main',
-                    color: 'primary.main',
-                    bgcolor: 'primary.50',
-                  },
-                }}
-              >
-                Edit Details
-              </Button>
-
-              <Button
-                variant="contained"
-                onClick={onStartTC}
-                endIcon={<ArrowForwardOutlinedIcon />}
-                sx={{
-                  minWidth: 174,
-                  height: 40,
-                  borderRadius: 5,
-                  px: 2,
-                  fontSize: 13,
-                  fontWeight: 650,
-                  boxShadow: 'none',
-                  textTransform: 'none',
-                  '&:hover': {
-                    boxShadow: 'none',
-                  },
-                }}
-              >
-                Start TC Application
-              </Button>
-
-              <Tooltip title="Delete student">
-                <IconButton
-                  color="error"
-                  onClick={onDelete}
-                  aria-label="Delete student"
+              {canWrite && (
+                <Button
+                  variant="outlined"
+                  color="inherit"
+                  onClick={onEdit}
+                  startIcon={<EditOutlinedIcon />}
                   sx={{
-                    width: 40,
+                    minWidth: 130,
                     height: 40,
-                    border: 1,
-                    borderColor: 'divider',
                     borderRadius: 5,
+                    px: 2,
+                    fontSize: 13,
+                    fontWeight: 650,
+                    borderColor: 'divider',
+                    color: 'text.primary',
                     bgcolor: 'background.paper',
+                    textTransform: 'none',
                     '&:hover': {
-                      bgcolor: 'error.light',
-                      borderColor: 'error.light',
+                      borderColor: 'primary.main',
+                      color: 'primary.main',
+                      bgcolor: 'primary.50',
                     },
                   }}
                 >
-                  <DeleteOutlinedIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
+                  Edit Details
+                </Button>
+              )}
+
+              {(canStartTC || canWrite) && onStartTC && (
+                <Button
+                  variant="contained"
+                  onClick={onStartTC}
+                  endIcon={<ArrowForwardOutlinedIcon />}
+                  sx={{
+                    minWidth: 174,
+                    height: 40,
+                    borderRadius: 5,
+                    px: 2,
+                    fontSize: 13,
+                    fontWeight: 650,
+                    boxShadow: 'none',
+                    textTransform: 'none',
+                    '&:hover': {
+                      boxShadow: 'none',
+                    },
+                  }}
+                >
+                  Start TC Application
+                </Button>
+              )}
+
+              {canWrite && (
+                <Tooltip title="Delete student">
+                  <IconButton
+                    color="error"
+                    onClick={onDelete}
+                    aria-label="Delete student"
+                    sx={{
+                      width: 40,
+                      height: 40,
+                      border: 1,
+                      borderColor: 'divider',
+                      borderRadius: 5,
+                      bgcolor: 'background.paper',
+                      '&:hover': {
+                        bgcolor: 'error.light',
+                        borderColor: 'error.light',
+                      },
+                    }}
+                  >
+                    <DeleteOutlinedIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
             </Box>
           )}
         </Box>
