@@ -1,8 +1,14 @@
-import { api, unwrap, unwrapList } from './client';
+import { api, inInstitute, unwrap, unwrapList } from './client';
 
 export const clearanceApi = {
   // TC applications
-  createApplication: (data) => api.post('/clearance/applications', data).then(unwrap),
+  createApplication: (data, instituteId) =>
+    api.post('/clearance/applications', data, inInstitute(instituteId)).then(unwrap),
+
+  updateApplication: (applicationId, data, instituteId) =>
+    api
+      .patch(`/clearance/applications/${applicationId}`, data, inInstitute(instituteId))
+      .then(unwrap),
 
   listApplications: (params) => api.get('/clearance/applications', { params }).then(unwrapList),
 
@@ -14,7 +20,8 @@ export const clearanceApi = {
   updateItem: (itemId, data) => api.patch(`/clearance/items/${itemId}`, data).then(unwrap),
 
   // Student-wise clearance
-  getStudentClearance: (studentId) => api.get(`/clearance/students/${studentId}`).then(unwrap),
+  getStudentClearance: (studentId, instituteId) =>
+    api.get(`/clearance/students/${studentId}`, inInstitute(instituteId)).then(unwrap),
 
   // Accounts pending dues
   getPendingDues: (params) =>

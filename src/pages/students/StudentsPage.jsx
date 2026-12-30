@@ -46,6 +46,7 @@ import { studentsApi } from '@/api/students';
 import { STUDENT_STATUS_LIST, STUDENT_STATUSES } from '@/constants/statuses';
 import { GENDER_LIST } from '@/constants/genders';
 import { CATEGORY_LIST } from '@/constants/categories';
+import { PERMISSIONS } from '@/constants/permissions';
 
 import PageHeader from '@/components/PageHeader';
 import FormDialog from '@/components/FormDialog';
@@ -110,11 +111,26 @@ const validateAdmissionDate = (value, formValues) => {
   return !admissionDate.isBefore(dob, 'day') || 'Admission date cannot be before date of birth';
 };
 
-function StudentCourseField({ allInstitutes, selectedInstitute }) {
+const DEFAULT_BATCH_SESSIONS = (() => {
+  const currentYear = new Date().getFullYear();
+  const sessions = [];
+  for (let year = currentYear - 4; year <= currentYear + 1; year += 1) {
+    sessions.push(`${year}-${year + 1}`);
+  }
+  return sessions;
+})();
+
+function StudentAcademicFields({ allInstitutes, selectedInstitute, existingBatches = [] }) {
   const { setValue } = useFormContext();
 
   const selectedFormInstitute = useWatch({
     name: 'instituteId',
+  });
+  const selectedCourseId = useWatch({
+    name: 'courseId',
+  });
+  const currentBranch = useWatch({
+    name: 'branch',
   });
 
   const instituteId = allInstitutes ? selectedFormInstitute : selectedInstitute?.id;
@@ -129,6 +145,7 @@ function StudentCourseField({ allInstitutes, selectedInstitute }) {
     let ignore = false;
 
     setValue('courseId', '');
+    setValue('branch', '');
 
     if (!instituteId) return undefined;
 
@@ -169,37 +186,112 @@ function StudentCourseField({ allInstitutes, selectedInstitute }) {
   const loading = Boolean(instituteId) && !isCurrentInstituteLoaded;
   const error = isCurrentInstituteLoaded && loaded.error;
 
-  const courses = isCurrentInstituteLoaded ? loaded.courses : [];
+  const courses = useMemo(
+    () => (isCurrentInstituteLoaded ? loaded.courses : []),
+    [isCurrentInstituteLoaded, loaded.courses],
+  );
 
-  const courseOptions = courses.map((course) => ({
-    value: course._id,
-    label: `${course.name} (${course.shortCode || '—'})`,
-  }));
+  const courseOptions = useMemo(
+    () =>
+      courses.map((course) => ({
+        value: course._id,
+        label: `${course.name}${course.branch ? ` - ${course.branch}` : ''} (${course.shortCode || '—'})`,
+      })),
+    [courses],
+  );
+
+  const selectedCourse = useMemo(
+    () => courses.find((c) => c._id === selectedCourseId) || null,
+    [courses, selectedCourseId],
+  );
+
+  const branchOptions = useMemo(() => {
+    if (!selectedCourse) return [];
+    const sameGroup = courses.filter((c) =>
+      selectedCourse.shortCode
+        ? c.shortCode === selectedCourse.shortCode
+        : c._id === selectedCourse._id,
+    );
+    const branches = [
+      ...new Set(sameGroup.map((c) => String(c.branch ?? '').trim()).filter(Boolean)),
+    ];
+    if (selectedCourse.branch && !branches.includes(selectedCourse.branch.trim())) {
+      branches.push(selectedCourse.branch.trim());
+    }
+    if (branches.length === 0) {
+      return [{ value: 'General', label: 'General (No Specialization)' }];
+    }
+    return branches.map((b) => ({ value: b, label: b }));
+  }, [courses, selectedCourse]);
+
+  useEffect(() => {
+    if (!selectedCourse) return;
+    if (selectedCourse.branch?.trim()) {
+      if (currentBranch !== selectedCourse.branch.trim()) {
+        setValue('branch', selectedCourse.branch.trim());
+      }
+    } else if (branchOptions.length === 1 && currentBranch !== branchOptions[0].value) {
+      setValue('branch', branchOptions[0].value);
+    }
+  }, [selectedCourse, branchOptions, currentBranch, setValue]);
+
+  const batchOptions = useMemo(() => {
+    const merged = [...new Set([...DEFAULT_BATCH_SESSIONS, ...existingBatches.filter(Boolean)])];
+    merged.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return merged.map((b) => ({ value: b, label: b }));
+  }, [existingBatches]);
 
   return (
-    <FormSelect
-      name="courseId"
-      label="Course"
-      options={courseOptions}
-      rules={{
-        required: 'Please select a course',
-        validate: (value) =>
-          courseOptions.some((course) => course.value === value) || 'Please select a valid course',
-      }}
-      disabled={!instituteId || loading || error || courseOptions.length === 0}
-      helperText={
-        !instituteId
-          ? 'Please select an institute first'
-          : error
-            ? 'Unable to load courses'
-            : loading
-              ? 'Loading courses...'
-              : courseOptions.length === 0
-                ? 'No courses available'
-                : ''
-      }
-      fullWidth
-    />
+    <>
+      <FormSelect
+        name="courseId"
+        label="Course"
+        options={courseOptions}
+        rules={{
+          required: 'Please select a course',
+          validate: (value) =>
+            courseOptions.some((course) => course.value === value) ||
+            'Please select a valid course',
+        }}
+        disabled={!instituteId || loading || error || courseOptions.length === 0}
+        helperText={
+          !instituteId
+            ? 'Please select an institute first'
+            : error
+              ? 'Unable to load courses'
+              : loading
+                ? 'Loading courses...'
+                : courseOptions.length === 0
+                  ? 'No courses available'
+                  : ''
+        }
+        fullWidth
+      />
+
+      <FormSelect
+        name="branch"
+        label="Branch"
+        options={branchOptions}
+        rules={{
+          required: 'Branch is required',
+          validate: validateNotBlank,
+        }}
+        disabled={!selectedCourse || branchOptions.length === 0}
+        helperText={!selectedCourse ? 'Select a course first' : ''}
+        fullWidth
+      />
+
+      <FormSelect
+        name="batch"
+        label="Batch"
+        options={batchOptions}
+        rules={{
+          required: 'Batch is required',
+          validate: validateNotBlank,
+        }}
+        fullWidth
+      />
+    </>
   );
 }
 
@@ -260,6 +352,22 @@ const getStatusStyles = (status) => {
       bgcolor: '#E8F5ED',
       color: '#237A48',
       borderColor: '#CDE9D7',
+    };
+  }
+
+  if (status === STUDENT_STATUSES.TC_ISSUED) {
+    return {
+      bgcolor: '#E3F2FD',
+      color: '#1565C0',
+      borderColor: '#BBDEFB',
+    };
+  }
+
+  if (status === STUDENT_STATUSES.LEFT) {
+    return {
+      bgcolor: '#FFF3E0',
+      color: '#E65100',
+      borderColor: '#FFE0B2',
     };
   }
 
@@ -346,7 +454,7 @@ function FormSection({ icon, title, description, children }) {
 }
 
 export default function StudentsPage() {
-  const { selectedInstitute, allInstitutes, realInstitutes } = useAuth();
+  const { selectedInstitute, allInstitutes, realInstitutes, can } = useAuth();
 
   const notify = useNotify();
   const navigate = useNavigate();
@@ -660,22 +768,24 @@ export default function StudentsPage() {
               },
             }}
           >
-            <BulkImportButton onImported={reloadStudents} />
+            {can(PERMISSIONS.STUDENT_IMPORT) && <BulkImportButton onImported={reloadStudents} />}
 
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={() => setOpen(true)}
-              sx={{
-                minWidth: { sm: 145 },
-                boxShadow: 'none',
-                '&:hover': {
-                  boxShadow: '0 4px 12px rgba(54, 98, 227, 0.20)',
-                },
-              }}
-            >
-              Add Student
-            </Button>
+            {can(PERMISSIONS.STUDENT_WRITE) && (
+              <Button
+                variant="contained"
+                startIcon={<AddIcon />}
+                onClick={() => setOpen(true)}
+                sx={{
+                  minWidth: { sm: 145 },
+                  boxShadow: 'none',
+                  '&:hover': {
+                    boxShadow: '0 4px 12px rgba(54, 98, 227, 0.20)',
+                  },
+                }}
+              >
+                Add Student
+              </Button>
+            )}
           </Box>
         }
       />
@@ -1497,6 +1607,7 @@ export default function StudentsPage() {
           admissionDate: null,
           mobile: '',
           religion: '',
+          address: '',
           photo: null,
           courseId: '',
           branch: '',
@@ -1612,33 +1723,10 @@ export default function StudentsPage() {
             title="Academic details"
             description="Course, branch, batch and admission information."
           >
-            <StudentCourseField
+            <StudentAcademicFields
               allInstitutes={allInstitutes}
               selectedInstitute={selectedInstitute}
-            />
-
-            <FormTextField
-              name="branch"
-              label="Branch"
-              placeholder="Enter Branch"
-              autoComplete="off"
-              rules={{
-                required: 'Branch is required',
-                validate: validateNotBlank,
-              }}
-              fullWidth
-            />
-
-            <FormTextField
-              name="batch"
-              label="Batch"
-              placeholder="Enter Batch"
-              autoComplete="off"
-              rules={{
-                required: 'Batch is required',
-                validate: validateNotBlank,
-              }}
-              fullWidth
+              existingBatches={batches}
             />
 
             <FormTextField
@@ -1733,6 +1821,23 @@ export default function StudentsPage() {
             />
 
             <FormSelect name="religion" label="Religion" options={RELIGION_OPTIONS} fullWidth />
+
+            <FormTextField
+              name="address"
+              label="Address"
+              placeholder="Enter complete residential address"
+              multiline
+              rows={3}
+              rules={{
+                required: 'Address is required',
+                validate: (value) =>
+                  String(value ?? '').trim().length >= 5 || 'Address must be at least 5 characters',
+              }}
+              fullWidth
+              sx={{
+                gridColumn: { xs: '1', sm: '1 / -1', md: '1 / -1' },
+              }}
+            />
 
             <Box
               sx={{

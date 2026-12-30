@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import {
   Alert,
@@ -114,7 +115,8 @@ const SummaryCard = ({ title, value, subtitle, icon, color, background }) => (
   </Paper>
 );
 
-const StudentClearanceTab = ({ studentId }) => {
+const StudentClearanceTab = ({ studentId, instituteId }) => {
+  const navigate = useNavigate();
   const [clearance, setClearance] = useState(null);
 
   const { run: getClearance, loading, error } = useRequest(clearanceApi.getStudentClearance);
@@ -122,9 +124,9 @@ const StudentClearanceTab = ({ studentId }) => {
   const loadClearance = useCallback(async () => {
     if (!studentId) return;
 
-    const data = await getClearance(studentId);
+    const data = await getClearance(studentId, instituteId);
     setClearance(data);
-  }, [studentId, getClearance]);
+  }, [studentId, instituteId, getClearance]);
 
   useEffect(() => {
     let isActive = true;
@@ -135,7 +137,7 @@ const StudentClearanceTab = ({ studentId }) => {
       };
     }
 
-    getClearance(studentId)
+    getClearance(studentId, instituteId)
       .then((data) => {
         if (isActive) {
           setClearance(data);
@@ -150,7 +152,7 @@ const StudentClearanceTab = ({ studentId }) => {
     return () => {
       isActive = false;
     };
-  }, [studentId, getClearance]);
+  }, [studentId, instituteId, getClearance]);
 
   const handleRetry = async () => {
     try {
@@ -362,6 +364,19 @@ const StudentClearanceTab = ({ studentId }) => {
                   }}
                 >
                   {overallDetails.label}
+                </Typography>
+
+                <Typography variant="body2" color={COLORS.secondary} sx={{ mt: 0.75 }}>
+                  Leaving Year:{' '}
+                  {latestApplication.leavingYear || latestApplication.lastClassAttended || '—'}
+                  {' · '}Reason: {latestApplication.leavingReason || '—'}
+                  {latestApplication.courseCompletionStatus
+                    ? ` · ${
+                        latestApplication.courseCompletionStatus === 'COURSE_COMPLETED'
+                          ? 'Course Completed'
+                          : 'Course Incompleted'
+                      }`
+                    : ''}
                 </Typography>
               </Box>
 
@@ -589,7 +604,7 @@ const StudentClearanceTab = ({ studentId }) => {
               <Button
                 variant="outlined"
                 startIcon={<DescriptionOutlinedIcon />}
-                disabled
+                onClick={() => navigate('/tc')}
                 sx={{
                   minWidth: 132,
                   height: 40,
@@ -599,7 +614,7 @@ const StudentClearanceTab = ({ studentId }) => {
                   flexShrink: 0,
                 }}
               >
-                Generate TC
+                Open TC Module
               </Button>
             </Stack>
           </Paper>

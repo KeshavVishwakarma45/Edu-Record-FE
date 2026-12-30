@@ -29,6 +29,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { dashboardApi } from '@/api/dashboard';
+import { PERMISSIONS } from '@/constants/permissions';
 
 const COLORS = {
   primary: '#2864E8',
@@ -598,7 +599,26 @@ function InwardBatchItem({ batch, index }) {
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const { selectedInstitute } = useAuth();
+  const { selectedInstitute, can } = useAuth();
+
+  const canReadSummary = [
+    PERMISSIONS.INWARD_READ,
+    PERMISSIONS.REPORT_VIEW,
+    PERMISSIONS.HANDOVER_ISSUE,
+    PERMISSIONS.HANDOVER_VIEW,
+    PERMISSIONS.CLEARANCE_VIEW,
+    PERMISSIONS.CLEARANCE_ACT,
+    PERMISSIONS.TC_APPLY,
+    PERMISSIONS.TC_READ,
+    PERMISSIONS.TC_APPROVE,
+    PERMISSIONS.TC_ISSUE,
+  ].some((permission) => can(permission));
+  const canViewRecentInward = can(PERMISSIONS.INWARD_READ) || can(PERMISSIONS.REPORT_VIEW);
+  const canViewRecentTcs =
+    can(PERMISSIONS.TC_READ) ||
+    can(PERMISSIONS.TC_APPROVE) ||
+    can(PERMISSIONS.TC_ISSUE) ||
+    can(PERMISSIONS.REPORT_VIEW);
 
   const instituteId = selectedInstitute?._id || selectedInstitute?.id || 'all';
 
@@ -633,10 +653,10 @@ export default function DashboardPage() {
     let active = true;
 
     async function loadDashboard() {
-      setSummaryLoading(true);
-      setAttentionLoading(true);
-      setInwardLoading(true);
-      setTcLoading(true);
+      setSummaryLoading(canReadSummary);
+      setAttentionLoading(canReadSummary);
+      setInwardLoading(canViewRecentInward);
+      setTcLoading(canViewRecentTcs);
 
       const instituteChanged = previousInstituteId.current !== instituteId;
 
@@ -661,58 +681,60 @@ export default function DashboardPage() {
       setInwardError('');
       setTcError('');
 
-      const requests = await Promise.allSettled([
-        dashboardApi.getSummary(instituteId),
-        dashboardApi.getAttention({ limit: 5 }, instituteId),
-        dashboardApi.getRecentInward({ page: inwardPage + 1, limit: PAGE_LIMIT }, instituteId),
-        dashboardApi.getRecentTCs({ page: tcPage + 1, limit: PAGE_LIMIT }, instituteId),
+      const [summaryResult, attentionResult, inwardResult, tcResult] = await Promise.allSettled([
+        canReadSummary ? dashboardApi.getSummary(instituteId) : Promise.resolve(null),
+        canReadSummary
+          ? dashboardApi.getAttention({ limit: 5 }, instituteId)
+          : Promise.resolve(null),
+        canViewRecentInward
+          ? dashboardApi.getRecentInward({ page: inwardPage + 1, limit: PAGE_LIMIT }, instituteId)
+          : Promise.resolve(null),
+        canViewRecentTcs
+          ? dashboardApi.getRecentTCs({ page: tcPage + 1, limit: PAGE_LIMIT }, instituteId)
+          : Promise.resolve(null),
       ]);
 
       if (!active) return;
 
-      const [summaryResult, attentionResult, inwardResult, tcResult] = requests;
+      if (canReadSummary) {
+        if (summaryResult.status === 'fulfilled') {
+          setSummary(summaryResult.value?.data ?? summaryResult.value);
+        } else {
+          setSummaryError(getErrorMessage(summaryResult.reason));
+        }
+        setSummaryLoading(false);
 
-      if (summaryResult.status === 'fulfilled') {
-        setSummary(summaryResult.value?.data ?? summaryResult.value);
-      } else {
-        setSummaryError(getErrorMessage(summaryResult.reason));
+        if (attentionResult.status === 'fulfilled') {
+          const response = attentionResult.value?.data ?? attentionResult.value;
+          const items = response?.items || response?.rows || [];
+          setAttention(items);
+        } else {
+          setAttentionError(getErrorMessage(attentionResult.reason));
+        }
+        setAttentionLoading(false);
       }
 
-      setSummaryLoading(false);
-
-      if (attentionResult.status === 'fulfilled') {
-        const response = attentionResult.value?.data ?? attentionResult.value;
-
-        const items = response?.items || response?.rows || [];
-
-        setAttention(items);
-      } else {
-        setAttentionError(getErrorMessage(attentionResult.reason));
+      if (canViewRecentInward) {
+        if (inwardResult.status === 'fulfilled') {
+          const rows = getRows(inwardResult.value);
+          setInwardRows(rows);
+          setInwardTotal(getTotal(inwardResult.value, rows));
+        } else {
+          setInwardError(getErrorMessage(inwardResult.reason));
+        }
+        setInwardLoading(false);
       }
 
-      setAttentionLoading(false);
-
-      if (inwardResult.status === 'fulfilled') {
-        const rows = getRows(inwardResult.value);
-
-        setInwardRows(rows);
-        setInwardTotal(getTotal(inwardResult.value, rows));
-      } else {
-        setInwardError(getErrorMessage(inwardResult.reason));
+      if (canViewRecentTcs) {
+        if (tcResult.status === 'fulfilled') {
+          const rows = getRows(tcResult.value);
+          setTcRows(rows);
+          setTcTotal(getTotal(tcResult.value, rows));
+        } else {
+          setTcError(getErrorMessage(tcResult.reason));
+        }
+        setTcLoading(false);
       }
-
-      setInwardLoading(false);
-
-      if (tcResult.status === 'fulfilled') {
-        const rows = getRows(tcResult.value);
-
-        setTcRows(rows);
-        setTcTotal(getTotal(tcResult.value, rows));
-      } else {
-        setTcError(getErrorMessage(tcResult.reason));
-      }
-
-      setTcLoading(false);
     }
 
     loadDashboard();
@@ -720,7 +742,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [instituteId, inwardPage, tcPage, reloadKey]);
+  }, [instituteId, inwardPage, tcPage, reloadKey, canReadSummary, canViewRecentInward, canViewRecentTcs]);
 
   const today = new Intl.DateTimeFormat('en-GB', {
     weekday: 'long',
@@ -970,7 +992,8 @@ export default function DashboardPage() {
         </DashboardCard>
 
         {/* Recent inward batches */}
-        <DashboardCard sx={{ overflow: 'hidden' }}>
+        {canViewRecentInward && (
+          <DashboardCard sx={{ overflow: 'hidden' }}>
           <Box
             sx={{
               px: 2.5,
@@ -1036,15 +1059,17 @@ export default function DashboardPage() {
             )}
           </Box>
         </DashboardCard>
+        )}
       </Box>
 
       {/* Recently issued TCs */}
-      <DashboardCard
-        sx={{
-          width: '100%',
-          overflow: 'hidden',
-        }}
-      >
+      {canViewRecentTcs && (
+        <DashboardCard
+          sx={{
+            width: '100%',
+            overflow: 'hidden',
+          }}
+        >
         <Box
           sx={{
             px: 2.5,
@@ -1154,7 +1179,7 @@ export default function DashboardPage() {
                       </TableCell>
 
                       <TableCell sx={{ fontSize: 12 }}>
-                        {formatDate(tc?.issuedAt || tc?.issuedDate)}
+                        {formatDate(tc?.issueDate || tc?.issuedAt || tc?.issuedDate)}
                       </TableCell>
 
                       <TableCell sx={{ fontSize: 12 }}>
@@ -1189,7 +1214,8 @@ export default function DashboardPage() {
             />
           </>
         )}
-      </DashboardCard>
+        </DashboardCard>
+      )}
     </Box>
   );
 }

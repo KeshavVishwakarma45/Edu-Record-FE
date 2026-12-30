@@ -42,7 +42,7 @@ const getStudentName = (item) => item.student?.name || item.studentName || 'Stud
 export default function DepartmentQueue({
   items = [],
   onStatusChange,
-  onAmountDueChange,
+  onRemarkChange,
   loading = false,
   pendingCount = 0,
   serverPagination = true,
@@ -61,9 +61,11 @@ export default function DepartmentQueue({
   const [statusError, setStatusError] = useState('');
   const [actionError, setActionError] = useState('');
   const [savingStatusId, setSavingStatusId] = useState(null);
-  const [amountValues, setAmountValues] = useState({});
-  const [amountErrors, setAmountErrors] = useState({});
-  const [savingAmountId, setSavingAmountId] = useState(null);
+
+  const [remarkItem, setRemarkItem] = useState(null);
+  const [editRemark, setEditRemark] = useState('');
+  const [editRemarkError, setEditRemarkError] = useState('');
+  const [savingRemark, setSavingRemark] = useState(false);
 
   const filteredItems = useMemo(() => {
     if (serverPagination) return items;
@@ -103,7 +105,7 @@ export default function DepartmentQueue({
 
   const openRemarkDialog = (item) => {
     setSelectedItem(item);
-    setRemark('');
+    setRemark(item.remark || '');
     setStatusError('');
     setActionError('');
   };
@@ -114,6 +116,42 @@ export default function DepartmentQueue({
     setSelectedItem(null);
     setRemark('');
     setStatusError('');
+  };
+
+  const openEditRemarkDialog = (item) => {
+    setRemarkItem(item);
+    setEditRemark(item.remark || '');
+    setEditRemarkError('');
+  };
+
+  const closeEditRemarkDialog = () => {
+    if (savingRemark) return;
+
+    setRemarkItem(null);
+    setEditRemark('');
+    setEditRemarkError('');
+  };
+
+  const handleSaveRemark = async () => {
+    if (!remarkItem || !onRemarkChange) return;
+
+    const trimmed = editRemark.trim();
+    if (remarkItem.status === 'NOT_CLEAR' && !trimmed) {
+      setEditRemarkError('Remark is required when status is Not Clear.');
+      return;
+    }
+
+    try {
+      setSavingRemark(true);
+      setEditRemarkError('');
+      await onRemarkChange(remarkItem, trimmed);
+      setRemarkItem(null);
+      setEditRemark('');
+    } catch (error) {
+      setEditRemarkError(error?.message || 'Unable to save remark.');
+    } finally {
+      setSavingRemark(false);
+    }
   };
 
   const handleStatusUpdate = async (item, status, reason = '') => {
@@ -156,62 +194,6 @@ export default function DepartmentQueue({
     await handleStatusUpdate(selectedItem, 'NOT_CLEAR', trimmedRemark);
   };
 
-  const handleAmountChange = (itemId, value) => {
-    setAmountValues((previous) => ({
-      ...previous,
-      [itemId]: value,
-    }));
-
-    setAmountErrors((previous) => ({
-      ...previous,
-      [itemId]: '',
-    }));
-
-    setActionError('');
-  };
-
-  const handleAmountUpdate = async (item) => {
-    if (!onAmountDueChange) return;
-
-    const rawAmount = amountValues[item._id] ?? String(item.amountDue ?? 0);
-
-    const trimmedAmount = String(rawAmount).trim();
-    const amountDue = Number(trimmedAmount);
-
-    const validAmount =
-      trimmedAmount !== '' &&
-      Number.isFinite(amountDue) &&
-      amountDue >= 0 &&
-      /^\d+(\.\d{1,2})?$/.test(trimmedAmount);
-
-    if (!validAmount) {
-      setAmountErrors((previous) => ({
-        ...previous,
-        [item._id]: 'Enter a valid amount with up to 2 decimal places.',
-      }));
-      return;
-    }
-
-    try {
-      setSavingAmountId(item._id);
-      setActionError('');
-
-      await onAmountDueChange(item, amountDue);
-
-      setAmountErrors((previous) => ({
-        ...previous,
-        [item._id]: '',
-      }));
-    } catch (error) {
-      setAmountErrors((previous) => ({
-        ...previous,
-        [item._id]: error?.message || 'Unable to update amount due.',
-      }));
-    } finally {
-      setSavingAmountId(null);
-    }
-  };
-
   return (
     <>
       <Paper
@@ -235,7 +217,7 @@ export default function DepartmentQueue({
             </Typography>
 
             <Typography variant="body2" color="text.secondary">
-              Review clearance requests assigned to your department.
+              Review clearance requests assigned to your department, update status, and add remarks.
             </Typography>
           </Box>
 
@@ -311,7 +293,7 @@ export default function DepartmentQueue({
               <Table
                 size="small"
                 sx={{
-                  minWidth: 1000,
+                  minWidth: 820,
                   '& .MuiTableCell-root': {
                     px: 1.5,
                     py: 1.5,
@@ -330,8 +312,7 @@ export default function DepartmentQueue({
                     <TableCell>Student</TableCell>
                     <TableCell>Department</TableCell>
                     <TableCell>Status</TableCell>
-                    <TableCell>Remark</TableCell>
-                    <TableCell align="center">Amount Due</TableCell>
+                    <TableCell>Remarks</TableCell>
                     <TableCell align="center">Actions</TableCell>
                   </TableRow>
                 </TableHead>
@@ -340,7 +321,6 @@ export default function DepartmentQueue({
                   {visibleItems.map((item) => {
                     const status = item.status || 'PENDING';
                     const isSavingStatus = savingStatusId === item._id;
-                    const isSavingAmount = savingAmountId === item._id;
 
                     return (
                       <TableRow key={item._id} hover>
@@ -367,75 +347,26 @@ export default function DepartmentQueue({
 
                         <TableCell
                           sx={{
-                            minWidth: 150,
-                            maxWidth: 240,
+                            minWidth: 200,
+                            maxWidth: 320,
                             overflowWrap: 'anywhere',
                           }}
                         >
-                          {item.remark || '—'}
-                        </TableCell>
-
-                        <TableCell align="center" sx={{ minWidth: 245 }}>
-                          {onAmountDueChange ? (
-                            <Stack
-                              direction="row"
-                              spacing={1}
-                              alignItems="center"
-                              justifyContent="center"
-                              sx={{
-                                minWidth: 225,
-                                minHeight: 56,
-                              }}
-                            >
-                              <TextField
-                                size="small"
-                                type="number"
-                                label="Amount"
-                                value={amountValues[item._id] ?? String(item.amountDue ?? 0)}
-                                onChange={(event) =>
-                                  handleAmountChange(item._id, event.target.value)
-                                }
-                                disabled={isSavingAmount}
-                                error={Boolean(amountErrors[item._id])}
-                                helperText={amountErrors[item._id] || undefined}
-                                slotProps={{
-                                  htmlInput: {
-                                    min: 0,
-                                    step: '0.01',
-                                    'aria-label': 'Amount due',
-                                  },
-                                }}
-                                sx={{
-                                  width: 125,
-                                  '& .MuiFormHelperText-root': {
-                                    minHeight: 0,
-                                    mx: 0,
-                                  },
-                                }}
-                              />
-
+                          <Stack direction="row" spacing={1} alignItems="center">
+                            <Typography variant="body2" sx={{ flex: 1 }}>
+                              {item.remark || '—'}
+                            </Typography>
+                            {onRemarkChange && (
                               <Button
                                 size="small"
-                                variant="outlined"
-                                onClick={() => handleAmountUpdate(item)}
-                                disabled={isSavingAmount}
-                                sx={{
-                                  minWidth: 88,
-                                  height: 40,
-                                  flexShrink: 0,
-                                }}
+                                variant="text"
+                                onClick={() => openEditRemarkDialog(item)}
+                                sx={{ flexShrink: 0, textTransform: 'none' }}
                               >
-                                {isSavingAmount ? <CircularProgress size={17} /> : 'Update'}
+                                {item.remark ? 'Edit' : 'Add'}
                               </Button>
-                            </Stack>
-                          ) : (
-                            <Typography
-                              fontWeight={Number(item.amountDue) > 0 ? 700 : 400}
-                              color={Number(item.amountDue) > 0 ? 'error.main' : 'text.primary'}
-                            >
-                              ₹{Number(item.amountDue || 0).toFixed(2)}
-                            </Typography>
-                          )}
+                            )}
+                          </Stack>
                         </TableCell>
 
                         <TableCell align="center" sx={{ minWidth: 190 }}>
@@ -446,7 +377,7 @@ export default function DepartmentQueue({
                               alignItems="center"
                               justifyContent="center"
                               sx={{
-                                minHeight: 56,
+                                minHeight: 48,
                                 whiteSpace: 'nowrap',
                               }}
                             >
@@ -455,7 +386,7 @@ export default function DepartmentQueue({
                                 variant="outlined"
                                 color="success"
                                 disabled={status === 'CLEAR' || isSavingStatus}
-                                onClick={() => handleStatusUpdate(item, 'CLEAR', '')}
+                                onClick={() => handleStatusUpdate(item, 'CLEAR', item.remark || '')}
                                 sx={{
                                   minWidth: 72,
                                   height: 36,
@@ -543,6 +474,42 @@ export default function DepartmentQueue({
             onClick={handleSubmitNotClear}
           >
             {savingStatusId ? <CircularProgress size={20} color="inherit" /> : 'Confirm Not Clear'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(remarkItem)} onClose={closeEditRemarkDialog} fullWidth maxWidth="sm">
+        <DialogTitle>Update Department Remarks</DialogTitle>
+
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Add or update remarks for {remarkItem ? getStudentName(remarkItem) : 'this student'}.
+          </Typography>
+
+          <TextField
+            fullWidth
+            multiline
+            minRows={3}
+            label="Remarks"
+            placeholder="Enter remarks..."
+            value={editRemark}
+            onChange={(event) => {
+              setEditRemark(event.target.value.slice(0, 500));
+              setEditRemarkError('');
+            }}
+            helperText={editRemarkError || `${editRemark.length}/500 characters`}
+            error={Boolean(editRemarkError)}
+            disabled={savingRemark}
+          />
+        </DialogContent>
+
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={closeEditRemarkDialog} disabled={savingRemark}>
+            Cancel
+          </Button>
+
+          <Button variant="contained" onClick={handleSaveRemark} disabled={savingRemark}>
+            {savingRemark ? <CircularProgress size={20} color="inherit" /> : 'Save Remarks'}
           </Button>
         </DialogActions>
       </Dialog>

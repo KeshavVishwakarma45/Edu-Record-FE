@@ -94,11 +94,10 @@ function AccessFields() {
         rules={{ required: 'Choose a role' }}
       />
       <FormSelect
-        name="departmentIds"
-        label="Departments (for clearance)"
-        options={options.departments}
-        multiple
-        helperText="Only for department in-charges: the clearance queues they act on"
+        name="departmentId"
+        label="Department (for clearance)"
+        options={[{ value: '', label: 'None' }, ...(options.departments || [])]}
+        helperText="Only for department in-charges: the clearance queue they act on"
       />
     </>
   );
@@ -110,7 +109,7 @@ const NEW_INVITE = {
   email: '',
   mobile: '',
   roleId: '',
-  departmentIds: [],
+  departmentId: '',
 };
 
 export default function UsersPage() {
@@ -140,8 +139,12 @@ export default function UsersPage() {
   const ownerOf = (user) => (allInstitutes ? user.ownerName : owner);
   const manageable = (user) => !isMe(user) && (!user.isSuperAdmin || isSuperAdmin);
 
-  const handleInvite = async ({ ownerInstituteId, ...values }) => {
-    const result = await inviteRequest.run(values, ownerInstituteId);
+  const handleInvite = async ({ ownerInstituteId, departmentId, ...values }) => {
+    const payload = {
+      ...values,
+      departmentIds: departmentId ? [departmentId] : [],
+    };
+    const result = await inviteRequest.run(payload, ownerInstituteId);
     const invitedTo = allInstitutes
       ? owners.find((o) => o.value === ownerInstituteId)?.label
       : owner;
@@ -158,8 +161,12 @@ export default function UsersPage() {
     }
   };
 
-  const handleAccess = async ({ ownerInstituteId, ...values }) => {
-    await accessRequest.run(editing.userId, values, ownerInstituteId);
+  const handleAccess = async ({ ownerInstituteId, departmentId, ...values }) => {
+    const payload = {
+      ...values,
+      departmentIds: departmentId ? [departmentId] : [],
+    };
+    await accessRequest.run(editing.userId, payload, ownerInstituteId);
     notify.success('Role changed');
     setEditing(null);
     list.reload();
@@ -322,7 +329,7 @@ export default function UsersPage() {
         defaultValues={{
           ownerInstituteId: editing ? target(editing) : '',
           roleId: editing?.roleId ?? '',
-          departmentIds: editing?.departmentIds ?? [],
+          departmentId: editing?.departmentIds?.[0] ? String(editing.departmentIds[0]) : '',
         }}
         submitLabel="Save"
         loading={accessRequest.loading}

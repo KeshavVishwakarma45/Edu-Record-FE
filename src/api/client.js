@@ -62,9 +62,9 @@ export function refreshAccessToken() {
   return refreshPromise;
 }
 
-function toApiError(error) {
+function toApiError(error, parsedBlobError = null) {
   const status = error.response?.status ?? 0;
-  const body = error.response?.data?.error;
+  const body = parsedBlobError?.error ?? error.response?.data?.error;
   if (body) return { status, code: body.code, message: body.message, details: body.details ?? [] };
   if (status)
     return { status, code: 'HTTP_ERROR', message: `Request failed (${status})`, details: [] };
@@ -98,7 +98,20 @@ api.interceptors.response.use(
         onSessionExpired(); // AuthContext clears the user and goes to /login
       }
     }
-    return Promise.reject(toApiError(error));
+
+    let parsedBlobError = null;
+    if (
+      error.response?.data instanceof Blob &&
+      error.response.data.type?.includes('application/json')
+    ) {
+      try {
+        parsedBlobError = JSON.parse(await error.response.data.text());
+      } catch {
+        // Ignore malformed JSON blob
+      }
+    }
+
+    return Promise.reject(toApiError(error, parsedBlobError));
   },
 );
 

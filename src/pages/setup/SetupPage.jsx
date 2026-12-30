@@ -26,14 +26,7 @@ import { useNotify } from '@/hooks/useNotify';
 import { tcsApi } from '../../api/tcs';
 import { PERMISSIONS } from '../../constants/permissions';
 
-const setupTabs = [
-  'Institute',
-  'Universities',
-  'Courses',
-  'Clearance departments',
-  'TC number series',
-  'Users',
-];
+const setupTabs = ['TC number series'];
 
 const cardSx = {
   border: '1px solid #e7e9ef',
@@ -41,18 +34,6 @@ const cardSx = {
   boxShadow: 'none',
   bgcolor: '#fff',
 };
-
-function EmptyTab({ title }) {
-  return (
-    <Paper sx={{ ...cardSx, p: 3 }}>
-      <Typography fontWeight={800}>{title}</Typography>
-      <Alert severity="info" sx={{ mt: 2 }}>
-        This section is not implemented in the current Setup page. Its API and permission flow need
-        to be integrated before it can be used.
-      </Alert>
-    </Paper>
-  );
-}
 
 function SeriesDialog({ open, row, saving, onClose, onSave }) {
   const [kind, setKind] = useState(row?.kind || 'ref');
@@ -380,7 +361,8 @@ function TCNumberSeriesTab() {
 }
 
 export default function SetupPage() {
-  const [activeTab, setActiveTab] = useState(4);
+  const { selectedInstitute } = useAuth();
+  const [activeTab, setActiveTab] = useState(0);
 
   return (
     <Box
@@ -414,7 +396,9 @@ export default function SetupPage() {
             fontWeight: 500,
           }}
         >
-          SSISM settings, managed by the SSISM Institute Admin. They do not affect SSEC.
+          {selectedInstitute?.name
+            ? `${selectedInstitute.name} settings, managed by the Institute Admin.`
+            : 'Institute settings, managed by the Institute Admin.'}
         </Typography>
 
         <Box sx={{ borderBottom: '1px solid #e5e7ed', mb: 2.2 }}>
@@ -449,7 +433,7 @@ export default function SetupPage() {
           </Tabs>
         </Box>
 
-        {activeTab === 4 ? <TCNumberSeriesTab /> : <EmptyTab title={setupTabs[activeTab]} />}
+        <TCNumberSeriesTab />
       </Box>
     </Box>
   );
